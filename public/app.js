@@ -350,7 +350,7 @@ async function loadMove() {
       `<b>${s.needsBuild}</b> to build, <b>${s.pendingUpload}</b> to upload (${s.pendingFiles} files, ${fmtSize(s.pendingBytes) || "0"}), ${s.live} live, ${s.leftOut} left out` +
       `${MV.pending && !MV.pending.usable ? ', <span class="warn">the last build is out of date (the published index changed): build again</span>' : ""}` +
       `${s.stale ? `, ${s.stale} old assets` : ""}${MV.key ? "" : ', <span class="bad">no signing key</span>'}${MV.busy ? `, job ${esc(MV.busy)} running` : ""}`;
-    const cls = { live: "ok", "left out": "bad", "needs build": "warn", "needs picture": "warn", "pending upload": "warn" };
+    const cls = { live: "ok", "left out": "bad", "needs build": "warn", "needs picture": "warn", "needs hosted-only flag": "warn", "pending upload": "warn" };
     $("#mv-table tbody").innerHTML = MV.firmwares.map((f) => `<tr><td>${esc(f.id)}</td><td>${esc(f.name)}</td><td>${esc(f.catalog || "")}</td><td>${esc(f.built || "")}</td><td>${esc(f.live || "")}</td>` +
       `<td class="${cls[f.state] || "mut"}">${esc(f.state)}</td><td>${f.pending || ""}</td><td class="mut">${esc(f.why || "")}</td></tr>`).join("");
   } catch (e) { $("#mv-info").textContent = "error: " + e.message; }

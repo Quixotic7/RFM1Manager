@@ -34,6 +34,16 @@ p = plan({ cards, live: [live("b", "2"), live("c", "3"), live("d", "4")], publis
 assert.deepEqual([p.b.state, p.c.state, p.d.state, p.d.why, p.d.build], ["pending upload", "needs build", "left out", "no sound", true]);
 // the same version rebuilt (another SHA-256) is a build too
 assert.equal(plan({ live: [live("b", "2")], published: [pub("b", "1")] }).b.state, "needs build");
+// hosted only as the README says, by the .rfm1's id: a row of another version counts; no row, no change
+const readme = { loom_x: { hosted: true }, open: { hosted: false }, same: { hosted: true } };
+const flag = (id, hosted_only, s = "1") => ({ ...pub(id, s), hosted_only });
+p = plan({ readme, live: [live("loomx", "1", "0.20.1", "loom_x"), live("open", "1"), live("same", "1"), live("norow", "1")],
+  published: [flag("loomx", false), flag("open", true), flag("same", true), flag("norow", true)], pending: [flag("open", false)] });
+assert.deepEqual(["loomx", "open", "same", "norow"].map((k) => [p[k].state, p[k].build]),
+  [["needs hosted-only flag", true], ["pending upload", true], ["live", false], ["live", false]]);
+// a new build with the wrong flag is not ready for an upload
+assert.equal(plan({ readme, live: [live("loomx", "2", "0.20.1", "loom_x")], published: [flag("loomx", true)],
+  pending: [flag("loomx", false, "2")] }).loomx.state, "needs build");
 console.log("ok  the plan");
 
 // ---- the merge

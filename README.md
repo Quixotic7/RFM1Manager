@@ -258,7 +258,8 @@ in a checkout of its own (`moveRepo`): a detached worktree of `moveSource`, made
 `origin/main` before each one. A checkout that is on a branch, has changes or has commits of its own is refused.
 
 1. **Build** (Docker must run): only the firmwares whose entry in the **published** index is missing, is of another
-   `.rfm1` than the live catalog's (by SHA-256), or has no picture although the card has one
+   `.rfm1` than the live catalog's (by SHA-256), has no picture although the card has one, or is hosted only there and
+   not in RemoteFM1FW's README (its †, by the firmware's id, whatever the version), or the other way round
    (`tools/build_move_catalog.py --only`; cached per `.rfm1`). Those that pass its checks are merged into the published
    index (`tools/partial_move_catalog.py` -> `dist/move-catalog-partial/`). The manager checks that every other entry is
    exactly as published and that none is gone, then `tools/sign_index.py` signs it with the key in
@@ -270,7 +271,7 @@ in a checkout of its own (`moveRepo`): a detached worktree of `moveSource`, made
    names (older versions).
 
 The tab lists every firmware: its catalog version, its pending Move build, the version on the Move release, and its
-state (live, needs build, needs picture, pending upload, left out with the reason, not in the catalog: one the site no
+state (live, needs build, needs picture, needs hosted-only flag: not as RemoteFM1FW's README has it, pending upload, left out with the reason, not in the catalog: one the site no
 longer has, which stays on the Move). A real publish on the Publish tab offers "Update the Move catalog"; build after
 the site's deploy, since the builds are made from its live catalog. APIs: `GET /api/move`,
 `POST /api/move/build`, `POST /api/move/publish {dryRun, prune, index, confirm: "move-catalog"}`; one Move job at a time,
