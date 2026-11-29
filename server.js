@@ -208,8 +208,9 @@ route("POST", /^\/api\/release\/init-current$/, async (req) => {
   return view(j);
 });
 
-// the Move catalog (lib/move.js): its state, make catalog (only new or changed firmwares are built), the delta upload
-// (a dry run by default; a real one needs confirm: the release's tag, as the page asks the owner every time)
+// the Move catalog (lib/move.js): its state, the build (only what the published index lacks, merged into it), the delta
+// upload (a dry run by default; a real one needs index: the dry run's, and confirm: the release's tag, as the page asks
+// the owner every time)
 route("GET", /^\/api\/move$/, () => moveStatus());
 route("POST", /^\/api\/move\/build$/, async () => {
   if (moveBusy()) throw Object.assign(new Error(`a Move catalog job is running (job ${moveBusy()})`), { status: 409 });
@@ -222,7 +223,7 @@ route("POST", /^\/api\/move\/publish$/, async (req) => {
   if (!dryRun && a.confirm !== "move-catalog") throw Object.assign(new Error('type "move-catalog" to confirm the upload'), { status: 400 });
   if (moveBusy()) throw Object.assign(new Error(`a Move catalog job is running (job ${moveBusy()})`), { status: 409 });
   const j = startJob("move-publish", `move-catalog-${dryRun ? "dryrun" : "publish"}${prune ? "-prune" : ""}`,
-    async (job) => { moveLock(job.id); try { return await movePublish(job, { dryRun, prune }); } finally { moveUnlock(job.id); } });
+    async (job) => { moveLock(job.id); try { return await movePublish(job, { dryRun, prune, index: a.index }); } finally { moveUnlock(job.id); } });
   return view(j);
 });
 

@@ -102,11 +102,12 @@
   </section>
 
   <section id="move" class="tab">
-    <p class="hint">The Ableton Move's builds of the catalog (<code>.rfm1m</code>), made by the remoteFM14Move checkout's
-      <code>make catalog</code> (Docker; only new or changed firmwares are built) and uploaded to its GitHub release as a
-      delta: only the files the release lacks, then the signed index. The signing key stays in
+    <p class="hint">The Ableton Move's builds of the catalog (<code>.rfm1m</code>), made by remoteFM14Move's own tools at its
+      <code>origin/main</code> (Docker). Only the firmwares the published index lacks (a new or changed
+      <code>.rfm1</code>, a missing picture) are built and merged into that index; every other entry stays as published.
+      The upload is a delta: only the files the release lacks, then the signed index. The signing key stays in
       <code>~/.config/remotefm14move/</code>.</p>
-    <div class="bar"><button id="mv-load">Reload</button><button id="mv-build">1. Build (make catalog)</button><button id="mv-dry">2. Dry run upload</button>
+    <div class="bar"><button id="mv-load">Reload</button><button id="mv-build">1. Build what is missing</button><button id="mv-dry">2. Dry run upload</button>
       <label class="mut"><input type="checkbox" id="mv-prune"> prune old versions</label> <span id="mv-info" class="mut"></span></div>
     <div id="mv-confirm" class="danger hidden">
       <p>Real upload: a public change to the Move catalog release. Type <code>move-catalog</code> to confirm.</p>

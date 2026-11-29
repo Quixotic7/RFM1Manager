@@ -28,6 +28,7 @@ Optional `config.json` (or `RFM1M_CONFIG=/path/config.json`; `RFM1M_PORT` overri
 | `baseBranch` | `rfm1-melodee` (the newest catalog branch; the manager branch starts from it) |
 | `branch`, `worktree` | `rfm1-manager`, `FM1VST/.claude/worktrees/rfm1-manager` |
 | `fwRepo`, `ghRepo` | `../RemoteFM1FW`, `Quixotic7/RemoteFM1FW` |
+| `moveRepo`, `moveSource` | `../remoteFM14Move-manager` (the Move catalog's own checkout: section 7), `../remoteFM14Move` (only fetched, and `git worktree add` run in it) |
 | `remotefm1` | `../RemoteFM1` (the site's source for Test in RemoteFM1: only `git fetch`ed and `git archive`d) |
 | `hubUrl`, `rfm1Feed` | `https://thefirmwarehub.com/catalog.json`, `https://remotefm1.com/catalog.json` (the hub's fallback) |
 | `emcc`, `basePython`, `venv`, `jobs` | `/opt/homebrew/bin/emcc`, `/opt/homebrew/bin/python3.12`, `.venv`, `8` |
@@ -252,21 +253,27 @@ that holds another set.
 
 RemoteFM14Move runs the catalog's firmwares on the Ableton Move: each `.rfm1` gets a native linux-aarch64 build
 (`.rfm1m`), downloaded by the Move from a signed `index.json` on the release `move-catalog` of
-`Quixotic7/remoteFM14Move`. The **Move catalog** tab (lib/move.js) drives that repository's own tools, never a copy:
+`Quixotic7/remoteFM14Move`. The **Move catalog** tab (lib/move.js) drives that repository's own tools, never a copy,
+in a checkout of its own (`moveRepo`): a detached worktree of `moveSource`, made by the first build and put on
+`origin/main` before each one. A checkout that is on a branch, has changes or has commits of its own is refused.
 
-1. **Build**: `make catalog` in the remoteFM14Move checkout (`config.json` `moveRepo`, default `../remoteFM14Move`;
-   Docker must run). It builds only new or changed firmwares (cached per `.rfm1` sha256), checks each, signs
-   `dist/move-catalog/index.json` with the key in `~/.config/remotefm14move/` (the manager never reads or shows it,
-   only says whether it is there) and writes `dist/move-catalog-report.{md,json}`, shown in the job's log.
+1. **Build** (Docker must run): only the firmwares whose entry in the **published** index is missing, is of another
+   `.rfm1` than the live catalog's (by SHA-256), or has no picture although the card has one
+   (`tools/build_move_catalog.py --only`; cached per `.rfm1`). Those that pass its checks are merged into the published
+   index (`tools/partial_move_catalog.py` -> `dist/move-catalog-partial/`). The manager checks that every other entry is
+   exactly as published and that none is gone, then `tools/sign_index.py` signs it with the key in
+   `~/.config/remotefm14move/` (the manager never reads or shows it, only says whether it is there).
 2. **Dry run**: `tools/publish_move_catalog.py --dry-run`: the files the release lacks (by name + sha256).
 3. **Upload the delta** (type `move-catalog` to confirm; always the owner's call, it is public): only those files, then
-   `index.json.sig` and `index.json` back to back. **Prune** (off by default) deletes assets the new index no longer
+   `index.json.sig` and `index.json` back to back. It is refused when the published index changed after the build, or
+   when the build is not the one the dry run showed. **Prune** (off by default) deletes assets the new index no longer
    names (older versions).
 
-The tab lists every firmware: its catalog version, its Move build, the version on the Move release, and its state
-(live, needs build, pending upload, left out with the reason: e.g. Elasticat and Ripple need Fantasy CFW host calls the
-Move lacks). A real publish on the Publish tab offers "Update the Move catalog". APIs: `GET /api/move`,
-`POST /api/move/build`, `POST /api/move/publish {dryRun, prune, confirm: "move-catalog"}`; one Move job at a time,
+The tab lists every firmware: its catalog version, its pending Move build, the version on the Move release, and its
+state (live, needs build, needs picture, pending upload, left out with the reason, not in the catalog: one the site no
+longer has, which stays on the Move). A real publish on the Publish tab offers "Update the Move catalog"; build after
+the site's deploy, since the builds are made from its live catalog. APIs: `GET /api/move`,
+`POST /api/move/build`, `POST /api/move/publish {dryRun, prune, index, confirm: "move-catalog"}`; one Move job at a time,
 separate from the FM1VST build lock.
 
 ### 8. Test in RemoteFM1 + thumbnail capture

@@ -339,18 +339,18 @@ async function runPublish(dryRun) {
 $("#pb-dry").onclick = () => runPublish(true);
 
 // ---------- the Move catalog ----------
-let MV = null, mvDryOk = false;
+let MV = null, mvDry = null;   // (mvDry: the merged index the last good dry run showed)
 async function loadMove() {
   $("#mv-info").textContent = "loading…";
   try {
     MV = await api("/api/move");
     if (!MV.ok) { $("#mv-info").textContent = MV.error; return; }
     const s = MV.summary;
-    const rel = MV.release ? (MV.release.error ? `<span class="bad">${esc(MV.release.error)}</span>` : `<a href="${esc(MV.release.url)}" target="_blank" rel="noopener">${esc(MV.tag)}</a> (${MV.release.assets} assets)`) : `<span class="warn">no release ${esc(MV.tag)} yet</span>`;
-    $("#mv-info").innerHTML = `${rel}; local build ${esc(MV.local?.generated || "none")} from catalog ${esc(MV.report?.catalog || "?")}; ` +
-      `<b>${s.needsBuild}</b> need a build, <b>${s.pendingUpload}</b> to upload (${s.pendingFiles} files, ${fmtSize(s.pendingBytes) || "0"})${s.indexPending ? ", a new index" : s.indexRestamped ? ", nothing new (the local index only has a newer timestamp: no upload needed)" : ""}, ${s.live} live, ${s.leftOut} left out` +
+    $("#mv-info").innerHTML = `<a href="${esc(MV.release.url)}" target="_blank" rel="noopener">${esc(MV.tag)}</a> (${MV.release.firmwares} firmwares, ${esc(MV.release.generated || "?")}); ` +
+      `<b>${s.needsBuild}</b> to build, <b>${s.pendingUpload}</b> to upload (${s.pendingFiles} files, ${fmtSize(s.pendingBytes) || "0"}), ${s.live} live, ${s.leftOut} left out` +
+      `${MV.pending && !MV.pending.usable ? ', <span class="warn">the last build is out of date (the published index changed): build again</span>' : ""}` +
       `${s.stale ? `, ${s.stale} old assets` : ""}${MV.key ? "" : ', <span class="bad">no signing key</span>'}${MV.busy ? `, job ${esc(MV.busy)} running` : ""}`;
-    const cls = { live: "ok", "left out": "bad", "needs build": "warn", "pending upload": "warn" };
+    const cls = { live: "ok", "left out": "bad", "needs build": "warn", "needs picture": "warn", "pending upload": "warn" };
     $("#mv-table tbody").innerHTML = MV.firmwares.map((f) => `<tr><td>${esc(f.id)}</td><td>${esc(f.name)}</td><td>${esc(f.catalog || "")}</td><td>${esc(f.built || "")}</td><td>${esc(f.live || "")}</td>` +
       `<td class="${cls[f.state] || "mut"}">${esc(f.state)}</td><td>${f.pending || ""}</td><td class="mut">${esc(f.why || "")}</td></tr>`).join("");
   } catch (e) { $("#mv-info").textContent = "error: " + e.message; }
@@ -366,16 +366,16 @@ function moveJob(path, body, after) {
   }).catch((e) => { $("#mv-out").textContent = "error: " + e.message; });
 }
 $("#mv-load").onclick = loadMove;
-$("#mv-build").onclick = () => { $("#mv-confirm").classList.add("hidden"); moveJob("/api/move/build", {}, (v) => { if (v.status === "ok") { $("#mv-out").textContent += `\nbuilt: ${v.result?.report?.passed}/${v.result?.report?.tried} passed; left out: ` + (v.result?.report?.leftOut || []).map((f) => `${f.id} (${f.why})`).join("; ") + `\nfull report: job #${v.id} in Builds & logs`; } }); };
-$("#mv-dry").onclick = () => { mvDryOk = false; moveJob("/api/move/publish", { dryRun: true, prune: $("#mv-prune").checked }, (v) => {
-  mvDryOk = v.status === "ok";
-  $("#mv-confirm").classList.toggle("hidden", !mvDryOk); $("#mv-confirm-tag").value = ""; $("#mv-go").disabled = true; }); };
-$("#mv-prune").onchange = () => { mvDryOk = false; $("#mv-confirm").classList.add("hidden"); };
-$("#mv-confirm-tag").oninput = () => { $("#mv-go").disabled = !mvDryOk || $("#mv-confirm-tag").value !== "move-catalog"; };
+$("#mv-build").onclick = () => { mvDry = null; $("#mv-confirm").classList.add("hidden"); moveJob("/api/move/build", {}, (v) => { if (v.status === "ok") { $("#mv-out").textContent += `\nbuilt: ${(v.result?.ids || []).join(", ") || "nothing new"}; left out: ` + ((v.result?.leftOut || []).map((f) => `${f.id} (${f.why})`).join("; ") || "none") + `\nfull log: job #${v.id} in Builds & logs`; } }); };
+$("#mv-dry").onclick = () => { mvDry = null; $("#mv-confirm").classList.add("hidden"); moveJob("/api/move/publish", { dryRun: true, prune: $("#mv-prune").checked }, (v) => {
+  mvDry = v.status === "ok" ? v.result?.index : null;
+  $("#mv-confirm").classList.toggle("hidden", !mvDry); $("#mv-confirm-tag").value = ""; $("#mv-go").disabled = true; }); };
+$("#mv-prune").onchange = () => { mvDry = null; $("#mv-confirm").classList.add("hidden"); };
+$("#mv-confirm-tag").oninput = () => { $("#mv-go").disabled = !mvDry || $("#mv-confirm-tag").value !== "move-catalog"; };
 $("#mv-go").onclick = () => {
   if (!confirm(`Upload the Move catalog delta to ${MV?.gh} (${MV?.tag})${$("#mv-prune").checked ? ", deleting old versions" : ""}? This is public.`)) return;
   $("#mv-confirm").classList.add("hidden");
-  moveJob("/api/move/publish", { dryRun: false, prune: $("#mv-prune").checked, confirm: $("#mv-confirm-tag").value });
+  moveJob("/api/move/publish", { dryRun: false, prune: $("#mv-prune").checked, index: mvDry, confirm: $("#mv-confirm-tag").value });
 };
 $("#pb-move-go").onclick = () => { $('#tabs button[data-tab="move"]').click(); };
 $("#pb-go").onclick = () => { if (confirm(`Publish ${PV.tag} to ${PV.repo} now? This pushes and creates a public release.`)) runPublish(false); };
