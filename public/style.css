@@ -72,3 +72,4 @@ button.primary { background: var(--acc); border-color: var(--acc); color: #fff; 
 .dec .opt.on { border-color: var(--acc); box-shadow: 0 0 0 2px var(--acc) inset; }
 .dec textarea { width: 100%; min-height: 54px; }
 .dec .ans { font-size: 13px; }
+#cat-table td:nth-child(5) { min-width: 220px; max-width: 340px; }

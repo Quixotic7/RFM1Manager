@@ -25,13 +25,24 @@ for (const b of document.querySelectorAll("#tabs button")) b.onclick = () => {
 // ---------- catalog ----------
 let CAT = null, CAT_MOVE = null, CAT_UP = false;
 // the Move catalog's state for one id: its row in /api/move (only firmwares with a released .rfm1 are there), or none
-const moveOf = (id) => CAT_MOVE?.firmwares?.find((m) => m.id === id) || null;
-const onMove = (f) => moveOf(f.id)?.state === "live";
+const moveOf = (id) => CAT_MOVE?.firmwares?.find((m) => m.id === id) || CAT_MOVE?.firmwares?.find((m) => m.id === id.replace(/_/g, "")) || null;
+// why a catalog firmware is not on RemoteFM1 / the Move (null: it is on both)
+function catWhy(f) {
+  const out = [], m = moveOf(f.id);
+  const twin = !f.releaseFile && f.repo && CAT.firmwares.find((x) => x !== f && x.releaseFile && x.repo && x.repo.toLowerCase() === f.repo.toLowerCase());
+  if (twin) return `Listed as ${twin.id} (${twin.releaseFile}): this glue is not the released file`;
+  if (!f.releaseFile) out.push(f.glue?.gated && !f.hostedDespiteGate ? `Gated, not built as .rfm1: ${f.glue.gated}` : !f.glue?.rfm1 ? "A native core only: no .rfm1 glue" : "Ported: waiting for the next release (the Move follows it)");
+  else if (CAT_MOVE && !m) out.push("Move: not in its catalog yet (built after the release)");
+  else if (CAT_MOVE && m.state !== "live") out.push(`Move: ${m.state}${m.why ? `: ${m.why}` : ""}`);
+  return out.length ? out.join(" · ") : null;
+}
+const onMove = (f) => moveOf(f.id)?.state === "live";   // (moveOf is defined above; it matches ids without their underscores, as the Move's are)
 $("#cat-show").value = (() => { try { return localStorage.getItem("rfm1m.cat.show") || "all"; } catch { return "all"; } })();
 $("#cat-show").onchange = () => { try { localStorage.setItem("rfm1m.cat.show", $("#cat-show").value); } catch {} renderCatalog(CAT_UP); };
 async function loadCatalog(upstream = false, force = false) {
   status(upstream ? "checking upstream releases…" : "loading catalog…");
   try {
+    await loadWhy();
     [CAT, CAT_MOVE] = await Promise.all([api(`/api/catalog?upstream=${upstream ? 1 : 0}&force=${force ? 1 : 0}`), api("/api/move").catch(() => null)]);
     CAT_UP = upstream;
     const hubInfo = CAT.hub ? `, firmware hub ${CAT.hub.from ? `via ${CAT.hub.from === "hub" ? "thefirmwarehub.com" : "remotefm1.com (fallback)"} ${esc(CAT.hub.updated || "")}${CAT.hub.stale ? " (stale copy)" : ""}` : '<span class="warn">unreachable</span>'}` : "";
@@ -44,7 +55,7 @@ function renderCatalog(up) {
   const tb = $("#cat-table tbody");
   const show = $("#cat-show").value, noRfm1 = (f) => !f.releaseFile;
   const list = CAT.firmwares.filter((f) => show === "all" || (show === "rfm1" && noRfm1(f)) || (show === "move" && !onMove(f)) ||
-    (show === "missing" && (noRfm1(f) || !onMove(f))) || (show === "hosted" && f.hostedDespiteGate));
+    (show === "missing" && !!catWhy(f) && !/^Listed as /.test(catWhy(f))) || (show === "hosted" && f.hostedDespiteGate));
   $("#cat-count").textContent = `${list.length} of ${CAT.firmwares.length} shown · ${CAT.firmwares.filter(noRfm1).length} not released as .rfm1 · ${CAT_MOVE ? CAT.firmwares.filter((f) => !onMove(f)).length + " not on the Move" : "Move catalog unread"}`;
   tb.innerHTML = list.map((f) => {
     const u = f.upstream;
@@ -66,12 +77,14 @@ function renderCatalog(up) {
       <td>${esc(f.name)} ${esc(f.version || "")}<br><span class="mut">${esc(f.authors.join(", "))} · ${esc(f.license || "")}</span></td>
       <td>${f.releaseFile ? `<code>${esc(f.releaseFile)}</code><br><span class="mut">${fmtSize(f.size)}</span>` : `<span class="warn">not released</span>${f.glue?.gated && !f.hostedDespiteGate ? `<br><span class="mut" title="${esc(f.glue.gated)}">gated</span>` : !f.glue?.rfm1 ? '<br><span class="mut">no .rfm1 glue</span>' : ""}`}</td>
       <td>${(() => { const m = moveOf(f.id); return !CAT_MOVE ? '<span class="mut">?</span>' : !m ? '<span class="warn">not listed</span>' : m.state === "live" ? `<span class="ok">${esc(m.live || "live")}</span>` : `<span class="warn" title="${esc(m.why || "")}">${esc(m.state)}</span>${m.why ? `<br><span class="mut">${esc(m.why)}</span>` : ""}`; })()}</td>
+      <td>${(() => { const w = catWhy(f), n = WHY[f.id] || (f.repo && WHY[f.repo.toLowerCase()]); return !w && !n ? '<span class="ok">listed</span>' : `${w ? `<span class="warn">${esc(w)}</span>` : ""}${n ? `<br><span class="mut" title="${esc(n.date)}">${esc(n.by)}: ${esc(n.why)}</span>` : ""}<br>${reqButton(f.id, f.name || f.id, "catalog", [w, n?.why].filter(Boolean).join(" · "))}`; })()}</td>
       <td>${f.repo ? `<a href="https://github.com/${esc(f.repo)}" target="_blank" rel="noopener">${esc(f.repo)}</a>` : ""}<br><span class="mut">${esc(f.glue?.family || "")}</span></td>
       <td>${esc(f.glue?.version || (f.glue?.versionFile ? "file" : ""))}</td>
       <td><code>${esc((f.glue?.pin || "").slice(0, 7))}</code>${pinOk}</td>
       <td>${upCell}</td><td>${flag}</td>
       <td>${f.releaseFile || f.glue?.rfm1 ? testLink(`/rfm1m/open/${f.id}`) + " " : ""}${f.glue?.rfm1 ? `<button data-b="${esc(f.id)}">Rebuild</button> <button data-u="${esc(f.id)}"${up && !f.updateAvailable ? " disabled" : ""}>Update + build</button>` : '<span class="mut">no fm1_add_rfm1</span>'}</td></tr>`;
   }).join("");
+  wireReq(tb, () => renderCatalog(CAT_UP));
   tb.querySelectorAll("button[data-b]").forEach((b) => b.onclick = () => startBuild(b.dataset.b, false));
   tb.querySelectorAll("button[data-u]").forEach((b) => b.onclick = () => startBuild(b.dataset.u, true));
   tb.querySelectorAll("button[data-pin]").forEach((b) => b.onclick = async () => {
@@ -159,15 +172,35 @@ async function showFile(p) {
 }
 $("#copy-view").onclick = () => navigator.clipboard.writeText($("#view").textContent).then(() => status("copied"));
 
+// ---------- why a firmware is not listed, and the owner's re-investigate requests ----------
+let WHY = {}, REQ = [];
+async function loadWhy() {
+  try { [WHY, REQ] = await Promise.all([api("/api/whynot"), api("/api/requests")]); } catch { /* hints only */ }
+}
+const openReq = (key) => REQ.find((r) => r.key === String(key).toLowerCase() && (r.state === "open" || r.state === "working"));
+const reqButton = (key, name, where, why) => openReq(key) ? `<span class="pill warn" title="${esc(openReq(key).note || "")}">re-investigation ${esc(openReq(key).state)}</span>`
+  : `<button class="mini reinv" data-key="${esc(key)}" data-name="${esc(name)}" data-where="${esc(where)}" data-why="${esc(why)}">Re-investigate</button>`;
+function wireReq(root, after) {
+  root.querySelectorAll("button.reinv").forEach((b) => b.onclick = async (e) => {
+    e.stopPropagation();
+    const note = prompt(`Re-investigate ${b.dataset.name}${b.dataset.why ? `\n\nNow: ${b.dataset.why}` : ""}\n\nAnything Claude should know or try? (optional)`, "");
+    if (note === null) return;
+    try { await api("/api/requests", { method: "POST", body: { key: b.dataset.key, name: b.dataset.name, where: b.dataset.where, why: b.dataset.why, note } }); status("request saved: Claude picks it up from the Decisions tab"); }
+    catch (x) { return alert(x.message); }
+    await loadWhy(); loadDecisions(); after?.();
+  });
+}
+
 // ---------- decisions: the owner's answers to questions asked through /api/decisions ----------
 let DEC = [];
 const decDraft = {};   // id -> { answer, note } typed but not saved (kept across re-renders)
 const linkify = (s) => esc(s).replace(/https?:\/\/[^\s<>"]+/g, (u) => `<a href="${u}" target="_blank" rel="noopener">${u}</a>`);
 const when = (t) => t ? new Date(t).toLocaleString([], { dateStyle: "medium", timeStyle: "short" }) : "";
 async function loadDecisions() {
+  await loadWhy();
   try { DEC = await api("/api/decisions"); } catch (e) { $("#dec-info").textContent = "error: " + e.message; return; }
   const open = DEC.filter((d) => d.state === "open").length;
-  $("#dec-badge").textContent = open; $("#dec-badge").classList.toggle("hidden", !open);
+  $("#dec-badge").textContent = open; $("#dec-badge").classList.toggle("hidden", !open);   // (requests are the owner's own: not counted)
   renderDecisions();
 }
 function renderDecisions() {
@@ -176,6 +209,13 @@ function renderDecisions() {
     .sort((a, b) => show === "done" ? String(b.applied || b.asked).localeCompare(String(a.applied || a.asked)) : String(a.asked).localeCompare(String(b.asked)));
   const n = (s) => DEC.filter((d) => d.state === s).length;
   $("#dec-info").textContent = `${n("open")} waiting · ${n("answered")} answered · ${n("applied") + n("withdrawn")} done`;
+  const reqs = REQ.filter((r) => show === "all" || (show === "done" ? ["done", "cancelled"].includes(r.state) : ["open", "working"].includes(r.state)));
+  $("#dec-reqs").innerHTML = !reqs.length ? "" : `<h2>Your re-investigate requests</h2>` + reqs.map((r) => `<div class="dec ${r.state === "done" ? "applied" : r.state === "cancelled" ? "withdrawn" : "answered"}">` +
+    `<div class="meta">${esc(r.where)} · asked ${esc(when(r.asked))} · ${esc(r.state)}</div><h3>Re-investigate ${esc(r.name)}</h3>` +
+    (r.why ? `<div class="ctx mut">${esc(r.why)}</div>` : "") + (r.note ? `<div class="ctx">“${esc(r.note)}”</div>` : "") +
+    (r.outcome ? `<div class="ans">${linkify(r.outcome)}</div>` : "") +
+    (r.state === "open" ? `<div class="bar"><button class="mini rq-cancel" data-r="${esc(r.id)}">cancel</button></div>` : "") + `</div>`).join("") + (list.length ? "<h2>Questions</h2>" : "");
+  $("#dec-reqs").querySelectorAll(".rq-cancel").forEach((b) => b.onclick = async () => { await api(`/api/requests/${b.dataset.r}`, { method: "PUT", body: { state: "cancelled" } }); loadDecisions(); });
   $("#dec-list").innerHTML = list.map((d) => {
     const dr = decDraft[d.id] || { answer: d.answer, note: d.answerNote || "" };
     const live = d.state === "open" || d.state === "answered";
@@ -234,7 +274,7 @@ function hubState(f) {
 async function loadHub(force = false) {
   $("#hub-info").textContent = "reading the Hub…";
   try {
-    HUB = await api(`/api/hub/browse${force ? "?force=1" : ""}`);
+    [HUB] = await Promise.all([api(`/api/hub/browse${force ? "?force=1" : ""}`), loadWhy()]);
     for (const id of [...hubSel]) if (!HUB.firmwares.some((f) => f.repo === id && hubPickable(f))) hubSel.delete(id);
     renderHub();
   } catch (e) { $("#hub-info").textContent = "error: " + e.message; }
@@ -260,10 +300,14 @@ function renderHub() {
       `<div class="m"><span>${esc(f.author || "")}</span>·<span>${esc(f.kind || "")}</span>${f.stars != null ? `·<span>★ ${f.stars}</span>` : ""}${f.lic ? `·<span>${esc(f.lic)}</span>` : ""}</div>` +
       `<div class="w" title="${esc(f.what)}">${esc(f.what)}</div>` +
       `<div class="m">${f.url ? `<a href="${esc(f.url)}" target="_blank" rel="noopener">${esc(f.repo)}</a>` : '<span class="bad">no GitHub repo</span>'}${f.editor ? ` · <a href="${esc(f.editor)}" target="_blank" rel="noopener">editor</a>` : ""}${f.fwsc ? ` · <a href="https://remotefm1.com/?fwsc=${encodeURIComponent(f.fwsc)}" target="_blank" rel="noopener" title="${esc(f.fwsc)}">try in RemoteFM1</a>` : ""}${f.linkOnly ? ' · <span class="warn">link only on the Hub</span>' : ""}</div>` +
-      (st ? `<div class="m"><span class="${cls}">${esc(st)}</span></div>` : "") + `</div></div>`;
+      (st ? `<div class="m"><span class="${cls}">${esc(st)}</span></div>` : "") +
+      (!hubOurs(f) && f.job?.status === "failed" && f.job.why ? `<div class="m" title="${esc(f.job.why)}"><code class="w">${esc(f.job.why)}</code></div>` : "") +
+      (!hubOurs(f) && f.repo && WHY[f.repo.toLowerCase()] ? `<div class="m"><span>${esc(WHY[f.repo.toLowerCase()].by)}: ${esc(WHY[f.repo.toLowerCase()].why)}</span></div>` : "") +
+      (!hubOurs(f) && f.repo && !hubBusy(f) && (f.job || WHY[f.repo.toLowerCase()]) ? `<div class="m">${reqButton(f.repo, f.name, "Firmware Hub", [f.job?.why, WHY[f.repo.toLowerCase()]?.why].filter(Boolean).join(" · "))}</div>` : "") + `</div></div>`;
   }).join("") || '<p class="mut">nothing to show</p>';
+  wireReq($("#hub-list"), renderHub);
   $("#hub-list").querySelectorAll(".hubcard:not(.off)").forEach((el) => el.onclick = (e) => {
-    if (e.target.closest("a")) return;
+    if (e.target.closest("a, button")) return;
     const r = el.dataset.r;
     hubSel.has(r) ? hubSel.delete(r) : hubSel.add(r);
     el.classList.toggle("sel", hubSel.has(r)); el.querySelector("input").checked = hubSel.has(r);

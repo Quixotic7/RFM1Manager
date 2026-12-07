@@ -13,7 +13,7 @@ import { readMeta, setMeta, setImage, imagePath, importRemoteFM1, applyAuthorMet
 import { hubCatalog, hubEntryFor, hubCard } from "./lib/hub.js";
 import { readAuthorMeta, gitSource, summary as authorSummary } from "./lib/authormeta.js";
 import { readPins, setPin } from "./lib/target.js";
-import { readDecisions, askDecisions, updateDecision } from "./lib/decisions.js";
+import { readDecisions, askDecisions, updateDecision, readRequests, addRequest, updateRequest, readWhyNot, setWhyNot } from "./lib/decisions.js";
 import { readReadme, saveReadme, refreshReadme } from "./lib/readme.js";
 import { collectFiles, stage, readPreview, publish, initCurrent, ROLLING } from "./lib/publish.js";
 import { siteStatus, refreshSite, siteFile, ensureSiteCurrent } from "./lib/site.js";
@@ -108,6 +108,22 @@ route("POST", /^\/api\/add$/, async (req) => {
   const j = startJob("add", `add-${mode}-${ghSlug(a.url).replace("/", "_")}`, (job) => addFirmware(job, { ...a, mode }), { exclusive: mode === "scaffold", queue: true });
   return view(j);
 });
+// a failed add's reason, from its bundle: the compiler's first error, else the last ERROR line
+function addWhy(dir) {
+  let step = "", first = "";
+  try { step = String(JSON.parse(readFileSync(join(dir, "result.json"), "utf8")).error || "").replace(/^failed: /, ""); } catch (_) {}
+  try {
+    const sum = readFileSync(join(dir, "SUMMARY-FOR-LLM.md"), "utf8");
+    const sec = (sum.split(/^## First error.*$/m)[1] || "").split(/^## /m)[0];
+    first = sec.split("\n").map((l) => l.trim()).find((l) => /error|fatal|No module|undefined|not found|denied/i.test(l) && !/^#/.test(l)) || "";
+  } catch (_) {}
+  if (step || first) return [step, first.replace(/\/Volumes\/[^ :]*\/(cores|core-glue)\//g, "$1/")].filter(Boolean).join(": ").slice(0, 300);
+  let t = "";
+  try { t = readFileSync(join(dir, "error-excerpt.txt"), "utf8"); } catch (_) { try { t = readFileSync(join(dir, "build.log"), "utf8").slice(-20000); } catch (_) { return null; } }
+  const ls = t.split("\n").map((l) => l.trim()).filter(Boolean);
+  const e = ls.find((l) => /\berror:|CMake Error|fatal:/.test(l)) || ls.filter((l) => /^ERROR/.test(l)).pop() || ls.pop() || "";
+  return e.replace(/\/Volumes\/[^ :]*\/(cores|core-glue)\//g, "$1/").slice(0, 300) || null;
+}
 // the Firmware Hub's catalog, each entry marked against ours: { from, updated, stale, firmwares: [{ ..., ours, job }] }.
 // ours: the FM1VST cores built from that repository ({ id, rfm1, gated, match: "entry" | "repo" }: "entry" when
 // hubEntryFor picks this entry for the core, "repo" when the core is another firmware of the same repository);
@@ -134,12 +150,13 @@ route("GET", /^\/api\/hub\/browse$/, async (req, q) => {
   for (const n of readdirSync(cfg.logs).sort()) {
     const m = /^\d{8}-\d{6}-add-scaffold-(.+)$/.exec(n);
     if (!m) continue;
-    let ok = false; try { ok = !!JSON.parse(readFileSync(join(cfg.logs, n, "result.json"), "utf8")).ok; } catch (_) {}
-    jobs.set(lc(m[1]), { id: null, bundle: n, status: ok ? "ok" : "failed" });
+    let ok = false, why = null; try { ok = !!JSON.parse(readFileSync(join(cfg.logs, n, "result.json"), "utf8")).ok; } catch (_) {}
+    if (!ok) why = addWhy(join(cfg.logs, n));
+    jobs.set(lc(m[1]), { id: null, bundle: n, status: ok ? "ok" : "failed", why });
   }
   for (const j of listJobs()) {
     const m = /^add-scaffold-(.+)$/.exec(j.label || "");
-    if (m) jobs.set(lc(m[1]), { id: j.id, status: j.status });   // the newest wins (listJobs is oldest first)
+    if (m) jobs.set(lc(m[1]), { id: j.id, status: j.status, why: j.status === "failed" && j.bundle ? addWhy(j.bundle) : null });   // the newest wins (listJobs is oldest first)
   }
   const HUB = "https://thefirmwarehub.com/";
   const firmwares = (hub.firmwares || []).map((e) => {
@@ -164,6 +181,13 @@ route("GET", /^\/api\/existing$/, (req, q) => existingCore(q.get("url")));
 route("GET", /^\/api\/decisions$/, () => readDecisions());
 route("POST", /^\/api\/decisions$/, async (req) => askDecisions(await json(req)));
 route("PUT", /^\/api\/decisions\/([A-Za-z0-9_.-]+)$/, async (req, q, [, id]) => updateDecision(id, await json(req)));
+
+// the owner's re-investigate requests, and the agent's notes on why a firmware is not listed
+route("GET", /^\/api\/requests$/, () => readRequests());
+route("POST", /^\/api\/requests$/, async (req) => addRequest(await json(req)));
+route("PUT", /^\/api\/requests\/([A-Za-z0-9_.-]+)$/, async (req, q, [, id]) => updateRequest(id, await json(req)));
+route("GET", /^\/api\/whynot$/, () => readWhyNot());
+route("PUT", /^\/api\/whynot$/, async (req) => setWhyNot(await json(req)));
 
 // catalog metadata
 route("GET", /^\/api\/meta$/, () => readMeta());

@@ -33,7 +33,7 @@
     </div>
     <div class="bar"><button id="site-refresh" title="git fetch RemoteFM1 and export origin/main for Test in RemoteFM1">Refresh site</button> <span id="site-info" class="mut"></span></div>
     <table id="cat-table"><thead><tr>
-      <th>id</th><th>Firmware</th><th>Release file</th><th>Move</th><th>Repo</th><th>Glue version</th><th>Pinned</th><th>Upstream stable (GitHub / hub)</th><th></th><th>Actions</th>
+      <th>id</th><th>Firmware</th><th>Release file</th><th>Move</th><th>Why not listed</th><th>Repo</th><th>Glue version</th><th>Pinned</th><th>Upstream stable (GitHub / hub)</th><th></th><th>Actions</th>
     </tr></thead><tbody></tbody></table>
   </section>
 
@@ -42,6 +42,7 @@
       <label class="mut">show <select id="dec-show"><option value="open">waiting for you</option><option value="answered">answered, not yet acted on</option><option value="done">done</option><option value="all">all</option></select></label>
       <button id="dec-load">Reload</button><span id="dec-info" class="mut"></span>
     </div>
+    <div id="dec-reqs" class="decs"></div>
     <div id="dec-list" class="decs"></div>
   </section>
 
