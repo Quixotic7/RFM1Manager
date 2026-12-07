@@ -73,3 +73,10 @@ button.primary { background: var(--acc); border-color: var(--acc); color: #fff; 
 .dec textarea { width: 100%; min-height: 54px; }
 .dec .ans { font-size: 13px; }
 #cat-table td:nth-child(5) { min-width: 220px; max-width: 340px; }
+.hubcard .pair { display: grid; grid-template-columns: 72px; grid-auto-rows: auto; gap: 2px; flex: 0 0 72px; text-align: center; font-size: 10px; color: var(--mut); }
+.hubcard .pair img, .hubcard .pair .noimg { width: 72px; height: 72px; }
+.hubcard .acts { gap: 4px; }
+.carddlg { background: var(--card); color: var(--fg); border: 1px solid var(--line); border-radius: 10px; width: min(720px, 94vw); }
+.carddlg::backdrop { background: rgba(0,0,0,.45); }
+.carddlg .row { display: flex; gap: 12px; align-items: center; }
+.carddlg img { width: 96px; height: 96px; object-fit: cover; border-radius: 6px; background: var(--bg); }

@@ -210,8 +210,8 @@ function renderDecisions() {
   const n = (s) => DEC.filter((d) => d.state === s).length;
   $("#dec-info").textContent = `${n("open")} waiting · ${n("answered")} answered · ${n("applied") + n("withdrawn")} done`;
   const reqs = REQ.filter((r) => show === "all" || (show === "done" ? ["done", "cancelled"].includes(r.state) : ["open", "working"].includes(r.state)));
-  $("#dec-reqs").innerHTML = !reqs.length ? "" : `<h2>Your re-investigate requests</h2>` + reqs.map((r) => `<div class="dec ${r.state === "done" ? "applied" : r.state === "cancelled" ? "withdrawn" : "answered"}">` +
-    `<div class="meta">${esc(r.where)} · asked ${esc(when(r.asked))} · ${esc(r.state)}</div><h3>Re-investigate ${esc(r.name)}</h3>` +
+  $("#dec-reqs").innerHTML = !reqs.length ? "" : `<h2>Your requests to Claude</h2>` + reqs.map((r) => `<div class="dec ${r.state === "done" ? "applied" : r.state === "cancelled" ? "withdrawn" : "answered"}">` +
+    `<div class="meta">${esc(r.where)} · asked ${esc(when(r.asked))} · ${esc(r.state)}</div><h3>${esc({ issue: "Issue", metadata: "Card change", reinvestigate: "Re-investigate" }[r.kind] || "Re-investigate")}: ${esc(r.name)}</h3>` +
     (r.why ? `<div class="ctx mut">${esc(r.why)}</div>` : "") + (r.note ? `<div class="ctx">“${esc(r.note)}”</div>` : "") +
     (r.outcome ? `<div class="ans">${linkify(r.outcome)}</div>` : "") +
     (r.state === "open" ? `<div class="bar"><button class="mini rq-cancel" data-r="${esc(r.id)}">cancel</button></div>` : "") + `</div>`).join("") + (list.length ? "<h2>Questions</h2>" : "");
@@ -279,14 +279,54 @@ async function loadHub(force = false) {
     renderHub();
   } catch (e) { $("#hub-info").textContent = "error: " + e.message; }
 }
+async function hubQueueUpdates(ids) {
+  if (!ids.length || !confirm(`Queue ${ids.length} update${ids.length > 1 ? "s" : ""} + build (one at a time, in the manager worktree)?\n\n${ids.join(", ")}`)) return;
+  try {
+    if (ids.length === 1) { const j = await api("/api/build", { method: "POST", body: { id: ids[0], update: true } }); status(`update ${ids[0]}: job #${j.id}`); }
+    else { const j = await api("/api/build-all", { method: "POST", body: { update: true, ids } }); status(`${ids.length} updates queued: job #${j.id}`); }
+  } catch (x) { alert(x.message); }
+}
+// the card editor: our catalog card for one id (tag, what, category, site, editor, port, picture), or a refill from the Hub
+async function cardEditor(id, hubEntry) {
+  const meta = await api("/api/meta"), c = (meta.firmwares || {})[id] || {};
+  const d = $("#card-dlg"), F = ["tag", "what", "category", "author", "site", "editor", "port"];
+  $("#card-dlg-title").textContent = `Card: ${id}`;
+  for (const k of F) $(`#cd-${k}`).value = c[k] ?? "";
+  $("#cd-img").src = c.image ? `/api/meta/${c.image}?t=${Date.now()}` : ""; $("#cd-file").value = "";
+  $("#cd-hub").textContent = hubEntry ? `Hub: ${hubEntry.what || ""}` : "";
+  $("#cd-out").textContent = "";
+  $("#cd-save").onclick = async () => {
+    const body = {};
+    for (const k of F) { const v = $(`#cd-${k}`).value.trim(); if (v !== (c[k] ?? "")) body[k] = v; }
+    try {
+      if (Object.keys(body).length) await api(`/api/meta/${id}`, { method: "PUT", body });
+      const file = $("#cd-file").files[0];
+      if (file) await api(`/api/meta/${id}/image`, { method: "POST", body: file });
+      $("#cd-out").textContent = `saved${Object.keys(body).length ? ": " + Object.keys(body).join(", ") : ""}${file ? " + picture" : ""} (goes out with the next release)`;
+      loadHub();
+    } catch (x) { $("#cd-out").textContent = "error: " + x.message; }
+  };
+  $("#cd-fill").onclick = async () => {
+    try { const r = await api("/api/meta/hub-fill", { method: "POST", body: { ids: [id] } }); $("#cd-out").textContent = r.changed?.[id] ? `from the Hub: ${r.changed[id].join("; ") || "filled"}` : "nothing to fill: every field is set or the Hub has no fmhub.json"; cardEditor(id, hubEntry); }
+    catch (x) { $("#cd-out").textContent = "error: " + x.message; }
+  };
+  $("#cd-req").onclick = async () => {
+    const note = prompt(`What should change on ${id}'s card? (Claude picks this up)`, "");
+    if (!note || !note.trim()) return;
+    try { await api("/api/requests", { method: "POST", body: { kind: "metadata", key: id, name: c.name || id, where: "card editor", note } }); $("#cd-out").textContent = "request saved (Decisions tab)"; loadDecisions(); }
+    catch (x) { $("#cd-out").textContent = "error: " + x.message; }
+  };
+  d.showModal();
+}
 function renderHub() {
   if (!HUB) return;
   const q = $("#hub-q").value.trim().toLowerCase(), show = $("#hub-show").value, sort = $("#hub-sort").value, nobeta = $("#hub-nobeta").checked;
   let list = HUB.firmwares.filter((f) =>
-    (show === "all" || (show === "new" && !hubOurs(f)) || (show === "ours" && hubOurs(f)) || (show === "failed" && f.job?.status === "failed" && !hubOurs(f))) &&
+    (show === "all" || (show === "new" && !hubOurs(f)) || (show === "ours" && hubOurs(f)) || (show === "failed" && f.job?.status === "failed" && !hubOurs(f)) || (show === "outdated" && !!f.outdated && (!nobeta || f.outdated === "stable"))) &&
     (!nobeta || !f.beta) &&
     (!q || [f.name, f.author, f.repo, f.what, f.id].some((s) => String(s || "").toLowerCase().includes(q))));
-  const by = { added: (a, b) => String(b.added || "").localeCompare(String(a.added || "")), date: (a, b) => String(b.date || "").localeCompare(String(a.date || "")),
+  const ourDate = (f) => f.ours.map((o) => o.updated || "").sort().pop() || "";
+  const by = { ours: (a, b) => ourDate(b).localeCompare(ourDate(a)), added: (a, b) => String(b.added || "").localeCompare(String(a.added || "")), date: (a, b) => String(b.date || "").localeCompare(String(a.date || "")),
     stars: (a, b) => (b.stars || 0) - (a.stars || 0), name: (a, b) => String(a.name).localeCompare(String(b.name)) }[sort];
   list.sort(by);
   HUB.shown = list;
@@ -295,17 +335,31 @@ function renderHub() {
   $("#hub-list").innerHTML = list.map((f) => {
     const [cls, st] = hubState(f), pick = hubPickable(f), on = hubSel.has(f.repo);
     return `<div class="hubcard${on ? " sel" : ""}${pick ? "" : " off"}" data-r="${esc(f.repo || "")}">` +
-      (f.card ? `<img loading="lazy" src="${esc(f.card)}" alt="">` : `<div class="noimg"></div>`) +
+      (() => { const mine = f.ours.find((o) => o.image);
+        const hub = f.card ? `<img loading="lazy" src="${esc(f.card)}" alt="" title="the Hub's picture">` : `<div class="noimg" title="no picture on the Hub"></div>`;
+        return !hubOurs(f) ? hub : `<div class="pair">${hub}<span>Hub</span>${mine ? `<img loading="lazy" src="${esc(mine.image)}" alt="" title="our card's picture">` : '<div class="noimg" title="our card has no picture"></div>'}<span>ours</span></div>`; })() +
       `<div class="b"><div class="t">${pick ? `<input type="checkbox"${on ? " checked" : ""} tabindex="-1">` : ""}<span>${esc(f.name)}</span> <span class="mut">${esc(f.version || "")}</span>${f.beta ? ' <span class="pill warn">beta</span>' : ""}</div>` +
       `<div class="m"><span>${esc(f.author || "")}</span>·<span>${esc(f.kind || "")}</span>${f.stars != null ? `·<span>★ ${f.stars}</span>` : ""}${f.lic ? `·<span>${esc(f.lic)}</span>` : ""}</div>` +
       `<div class="w" title="${esc(f.what)}">${esc(f.what)}</div>` +
       `<div class="m">${f.url ? `<a href="${esc(f.url)}" target="_blank" rel="noopener">${esc(f.repo)}</a>` : '<span class="bad">no GitHub repo</span>'}${f.editor ? ` · <a href="${esc(f.editor)}" target="_blank" rel="noopener">editor</a>` : ""}${f.fwsc ? ` · <a href="https://remotefm1.com/?fwsc=${encodeURIComponent(f.fwsc)}" target="_blank" rel="noopener" title="the Hub's ${esc(f.fwsc)} in remotefm1.com">try the Hub's .fwsc</a>` : ""}${f.ours.filter((o) => o.rfm1).map((o) => ` · <a href="/rfm1m/open/${esc(o.id)}" target="_blank" rel="noopener" title="our ${esc(o.id)} .rfm1 (the newest built, else the released one) in the manager's copy of RemoteFM1">try our .rfm1${f.ours.length > 1 ? ` (${esc(o.id)})` : ""}</a>`).join("")}${f.linkOnly ? ' · <span class="warn">link only on the Hub</span>' : ""}</div>` +
       (st ? `<div class="m"><span class="${cls}">${esc(st)}</span></div>` : "") +
+      f.ours.filter((o) => o.match === "entry").map((o) => `<div class="m">ours: <b>${esc(o.id)}</b> ${esc(o.version || "")}${o.released ? "" : ' <span class="warn">not released</span>'}${o.hosted ? ' <span class="pill warn">hosted only</span>' : ""}${o.updated ? ` · updated ${esc(o.updated.slice(0, 10))}` : ""}${f.outdated ? ` · <span class="pill ${f.outdated === "stable" ? "bad" : "warn"}">Hub has ${esc(f.version)}${f.outdated === "beta" ? " (beta)" : ""}</span>` : ""}</div>` +
+        `<div class="m acts">${o.rfm1 ? `<button class="mini h-upd" data-id="${esc(o.id)}" title="queue an update + build: the newest stable GitHub release, or the Hub's non-beta release">Queue update</button>` : ""}<button class="mini h-edit" data-id="${esc(o.id)}">Edit card</button><button class="mini h-issue" data-id="${esc(o.id)}" data-name="${esc(f.name)}">Report issue</button></div>`).join("") +
       (!hubOurs(f) && f.job?.status === "failed" && f.job.why ? `<div class="m" title="${esc(f.job.why)}"><code class="w">${esc(f.job.why)}</code></div>` : "") +
       (!hubOurs(f) && f.repo && WHY[f.repo.toLowerCase()] ? `<div class="m"><span>${esc(WHY[f.repo.toLowerCase()].by)}: ${esc(WHY[f.repo.toLowerCase()].why)}</span></div>` : "") +
       (!hubOurs(f) && f.repo && !hubBusy(f) && (f.job || WHY[f.repo.toLowerCase()]) ? `<div class="m">${reqButton(f.repo, f.name, "Firmware Hub", [f.job?.why, WHY[f.repo.toLowerCase()]?.why].filter(Boolean).join(" · "))}</div>` : "") + `</div></div>`;
   }).join("") || '<p class="mut">nothing to show</p>';
   wireReq($("#hub-list"), renderHub);
+  $("#hub-list").querySelectorAll(".h-upd").forEach((b) => b.onclick = async (e) => { e.stopPropagation(); await hubQueueUpdates([b.dataset.id]); });
+  $("#hub-list").querySelectorAll(".h-edit").forEach((b) => b.onclick = (e) => { e.stopPropagation(); cardEditor(b.dataset.id, HUB.firmwares.find((f) => f.ours.some((o) => o.id === b.dataset.id))); });
+  $("#hub-list").querySelectorAll(".h-issue").forEach((b) => b.onclick = async (e) => {
+    e.stopPropagation();
+    const note = prompt(`Report an issue with ${b.dataset.name} (${b.dataset.id}): what is wrong?`, "");
+    if (!note || !note.trim()) return;
+    try { await api("/api/requests", { method: "POST", body: { kind: "issue", key: b.dataset.id, name: b.dataset.name, where: "Firmware Hub", note } }); status("issue saved: Claude picks it up from the Decisions tab"); await loadWhy(); loadDecisions(); }
+    catch (x) { alert(x.message); }
+  });
+  $("#hub-updall").classList.toggle("hidden", $("#hub-show").value !== "outdated" || !list.some((f) => f.outdated));
   $("#hub-list").querySelectorAll(".hubcard:not(.off)").forEach((el) => el.onclick = (e) => {
     if (e.target.closest("a, button")) return;
     const r = el.dataset.r;
@@ -326,6 +380,7 @@ $("#hub-sort").onchange = () => { hubSave("sort", $("#hub-sort").value); renderH
 $("#hub-nobeta").onchange = () => { hubSave("nobeta", $("#hub-nobeta").checked ? "1" : "0"); renderHub(); };
 $("#hub-target").onchange = () => hubSave("target", $("#hub-target").value);
 $("#hub-reload").onclick = () => loadHub(true);
+$("#hub-updall").onclick = () => hubQueueUpdates([...new Set((HUB?.shown || []).filter((f) => f.outdated).flatMap((f) => f.ours.filter((o) => o.match === "entry" && o.rfm1).map((o) => o.id)))]);
 $("#hub-all").onclick = () => { for (const f of HUB?.shown || []) if (hubPickable(f)) hubSel.add(f.repo); renderHub(); };
 $("#hub-none").onclick = () => { hubSel.clear(); $("#hub-out").textContent = ""; renderHub(); };
 $("#hub-add").onclick = async () => {

@@ -4,13 +4,13 @@
 import { createServer } from "node:http";
 import { readFileSync, existsSync, readdirSync, statSync, writeFileSync } from "node:fs";
 import { join, extname, normalize } from "node:path";
-import { cfg, APP, run } from "./lib/util.js";
+import { cfg, APP, run, cmpVer } from "./lib/util.js";
 import { catalog, upstreamLatest, scanGlue, ghSlug } from "./lib/catalog.js";
 import { startJob, getJob, listJobs, view, cancelJob } from "./lib/jobs.js";
 import { buildCore, glueOnDisk } from "./lib/build.js";
 import { addFirmware, detect, existingCore } from "./lib/addfw.js";
 import { readMeta, setMeta, setImage, imagePath, importRemoteFM1, applyAuthorMeta, applyHubMeta, clearOverride, SCHEMA_MD } from "./lib/meta.js";
-import { hubCatalog, hubEntryFor, hubCard } from "./lib/hub.js";
+import { hubCatalog, hubEntryFor, hubCard, cleanHubVersion } from "./lib/hub.js";
 import { readAuthorMeta, gitSource, summary as authorSummary } from "./lib/authormeta.js";
 import { readPins, setPin } from "./lib/target.js";
 import { readDecisions, askDecisions, updateDecision, readRequests, addRequest, updateRequest, readWhyNot, setWhyNot } from "./lib/decisions.js";
@@ -134,7 +134,9 @@ route("GET", /^\/api\/hub\/browse$/, async (req, q) => {
   // the glue's cores, and the catalog's released files without glue here (authors' .rfm1 files, other branches):
   // their repository is the README's link
   const cores = Object.values(glue).map((c) => ({ id: c.id, slug: ghSlug(c.url), rfm1: !!c.rfm1, gated: c.gated || null }));
-  for (const f of (await catalog()).firmwares) if (!glue[f.id] && f.repo) cores.push({ id: f.id, slug: ghSlug(`https://github.com/${f.repo}`) || f.repo, rfm1: true, gated: null });
+  const cat = await catalog(), meta = readMeta().firmwares || {}, upd = await glueUpdated();
+  const catById = new Map(cat.firmwares.map((f) => [f.id, f]));
+  for (const f of cat.firmwares) if (!glue[f.id] && f.repo) cores.push({ id: f.id, slug: ghSlug(`https://github.com/${f.repo}`) || f.repo, rfm1: true, gated: null });
   const lc = (s) => String(s || "").toLowerCase();
   const byEntry = new Map(), byRepo = new Map();
   for (const c of cores) {
@@ -169,9 +171,21 @@ route("GET", /^\/api\/hub\/browse$/, async (req, q) => {
       lic: e.lic || null, editor: e.editor || null, site: e.site || null, linkOnly: !!e.linkOnly,
       fwsc: typeof e.pkg === "string" && /\.fwsc$/i.test(e.pkg) ? (/^https:\/\//.test(e.pkg) ? e.pkg : /^[\w./-]+$/.test(e.pkg) ? HUB + e.pkg : null) : null,
       card: typeof e.card === "string" && /^[\w./-]+\.(png|jpe?g|webp)$/i.test(e.card) ? HUB + e.card : null,
-      ours, job: slug ? jobs.get(lc(slug.replace("/", "_"))) || null : null,
+      ours: ours.map((o) => {
+        const c = catById.get(o.id), m = meta[o.id] || {};
+        return { ...o, name: c?.name || null, version: c?.version || null, released: !!c?.releaseFile, hosted: !!c?.hostedDespiteGate,
+          image: m.image ? `/api/meta/${m.image}` : null, tag: m.tag || null, updated: upd[o.id] || null };
+      }),
+      job: slug ? jobs.get(lc(slug.replace("/", "_"))) || null : null,
     };
   });
+  // ours behind the Hub: the Hub's version, read as a plain number, newer than our released one (a beta counts apart)
+  for (const f of firmwares) {
+    const o = f.ours.find((x) => x.match === "entry" && x.version);
+    const hv = cleanHubVersion(f.version) || (f.beta ? cleanHubVersion(String(f.version).replace(/[-_.]?(beta|alpha|rc|pre|dev)[\w.-]*$/i, "")) : null);
+    const ov = o ? cleanHubVersion(o.version) || String(o.version).replace(/^v/, "") : null;
+    f.outdated = !!(o && hv && ov && /^\d/.test(ov) && cmpVer(hv, ov) > 0) ? (f.beta ? "beta" : "stable") : null;
+  }
   return { from: hub.from, updated: hub.updated, stale: !!hub.stale, errors: hub.errors || [], firmwares };
 });
 route("GET", /^\/api\/detect$/, (req, q) => detect(q.get("url")));
@@ -192,7 +206,7 @@ route("PUT", /^\/api\/whynot$/, async (req) => setWhyNot(await json(req)));
 // catalog metadata
 route("GET", /^\/api\/meta$/, () => readMeta());
 // when each firmware was last added or updated: the newest manager-branch commit to its glue (core-glue/*/core_<id>.cmake)
-route("GET", /^\/api\/meta\/updated$/, async () => {
+async function glueUpdated() {
   const r = await run("git", ["-C", cfg.worktree, "log", "--format=@%cI", "--name-only", "--", "core-glue"]);
   const out = {};
   let date = null;
@@ -201,7 +215,8 @@ route("GET", /^\/api\/meta\/updated$/, async () => {
     else { const m = /^core-glue\/[^/]+\/core_([a-z0-9_]+)\.cmake$/.exec(l); if (m && date && !out[m[1]]) out[m[1]] = date; }
   }
   return out;
-});
+}
+route("GET", /^\/api\/meta\/updated$/, () => glueUpdated());
 route("POST", /^\/api\/meta-import$/, async (req) => { const b = await json(req); return importRemoteFM1((await catalog()).firmwares.map((f) => f.id), !!b.overwrite); });
 route("PUT", /^\/api\/meta\/([a-z0-9_]+)$/, async (req, q, [, id]) => setMeta(id, await json(req)));
 route("POST", /^\/api\/meta\/([a-z0-9_]+)\/image$/, async (req, q, [, id]) => setImage(id, await body(req, 1048576 + 1)));

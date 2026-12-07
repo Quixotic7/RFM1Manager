@@ -67,15 +67,18 @@
         <option value="all">all</option>
         <option value="ours">in our catalog</option>
         <option value="failed">add failed</option>
+        <option value="outdated">ours, the Hub is newer</option>
       </select></label>
       <label class="mut">sort <select id="hub-sort">
         <option value="added">newest on the Hub</option>
+        <option value="ours">recently added / updated in our catalog</option>
         <option value="date">newest release</option>
         <option value="stars">stars</option>
         <option value="name">name</option>
       </select></label>
       <label class="mut"><input type="checkbox" id="hub-nobeta"> hide betas</label>
       <button id="hub-reload" title="read thefirmwarehub.com/catalog.json again">Reload Hub</button>
+      <button id="hub-updall" class="hidden" title="queue an update + build for every outdated firmware shown">Queue updates for all shown</button>
       <span id="hub-info" class="mut"></span>
     </div>
     <div id="hub-list" class="hubgrid"></div>
@@ -158,6 +161,22 @@
     <table id="mv-table"><thead><tr><th>id</th><th>Firmware</th><th>Catalog</th><th>Move build</th><th>On the Move release</th><th>State</th><th>Files to upload</th><th>Why</th></tr></thead><tbody></tbody></table>
   </section>
 </main>
+<dialog id="card-dlg" class="carddlg">
+  <form method="dialog" class="form">
+    <h3 id="card-dlg-title"></h3>
+    <div class="row"><img id="cd-img" alt=""><label>new picture (PNG / JPEG / WebP, up to 1 MiB)<input type="file" id="cd-file" accept="image/png,image/jpeg,image/webp"></label></div>
+    <label>tag <input id="cd-tag" size="50"></label>
+    <label>description <textarea id="cd-what" rows="4"></textarea></label>
+    <p id="cd-hub" class="hint"></p>
+    <label>category <input id="cd-category" list="cd-cats" size="20"><datalist id="cd-cats"><option>Synth</option><option>Groovebox</option><option>Drums</option><option>Sampler</option><option>Chords</option><option>Other</option></datalist></label>
+    <label>author <input id="cd-author" size="40"></label>
+    <label>site <input id="cd-site" size="60"></label>
+    <label>editor <input id="cd-editor" size="60"></label>
+    <label>port (USB product name) <input id="cd-port" size="30"></label>
+    <div class="bar"><button type="button" id="cd-save" class="primary">Save card</button><button type="button" id="cd-fill" title="fill the fields you have not set from the Hub's fmhub.json">Fill free fields from the Hub</button><button type="button" id="cd-req">Ask Claude to change it…</button><button value="close">Close</button></div>
+    <p id="cd-out" class="mut"></p>
+  </form>
+</dialog>
 <script src="app.js"></script>
 </body>
 </html>
