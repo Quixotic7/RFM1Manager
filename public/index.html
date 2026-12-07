@@ -28,11 +28,12 @@
       <button id="cat-load">Reload</button>
       <button id="cat-up">Check upstream</button>
       <button id="cat-update-all">Update + build all with updates</button>
-      <span id="cat-info"></span>
+      <label class="mut">show <select id="cat-show"><option value="all">all</option><option value="missing">not on RemoteFM1 or the Move</option><option value="rfm1">not on RemoteFM1 (no .rfm1 released)</option><option value="move">not on the Move</option><option value="hosted">hosted only</option></select></label>
+      <span id="cat-info"></span> <span id="cat-count" class="mut"></span>
     </div>
     <div class="bar"><button id="site-refresh" title="git fetch RemoteFM1 and export origin/main for Test in RemoteFM1">Refresh site</button> <span id="site-info" class="mut"></span></div>
     <table id="cat-table"><thead><tr>
-      <th>id</th><th>Firmware</th><th>Release file</th><th>Repo</th><th>Glue version</th><th>Pinned</th><th>Upstream stable (GitHub / hub)</th><th></th><th>Actions</th>
+      <th>id</th><th>Firmware</th><th>Release file</th><th>Move</th><th>Repo</th><th>Glue version</th><th>Pinned</th><th>Upstream stable (GitHub / hub)</th><th></th><th>Actions</th>
     </tr></thead><tbody></tbody></table>
   </section>
 

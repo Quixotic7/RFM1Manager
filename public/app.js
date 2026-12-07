@@ -23,11 +23,17 @@ for (const b of document.querySelectorAll("#tabs button")) b.onclick = () => {
 };
 
 // ---------- catalog ----------
-let CAT = null;
+let CAT = null, CAT_MOVE = null, CAT_UP = false;
+// the Move catalog's state for one id: its row in /api/move (only firmwares with a released .rfm1 are there), or none
+const moveOf = (id) => CAT_MOVE?.firmwares?.find((m) => m.id === id) || null;
+const onMove = (f) => moveOf(f.id)?.state === "live";
+$("#cat-show").value = (() => { try { return localStorage.getItem("rfm1m.cat.show") || "all"; } catch { return "all"; } })();
+$("#cat-show").onchange = () => { try { localStorage.setItem("rfm1m.cat.show", $("#cat-show").value); } catch {} renderCatalog(CAT_UP); };
 async function loadCatalog(upstream = false, force = false) {
   status(upstream ? "checking upstream releases…" : "loading catalog…");
   try {
-    CAT = await api(`/api/catalog?upstream=${upstream ? 1 : 0}&force=${force ? 1 : 0}`);
+    [CAT, CAT_MOVE] = await Promise.all([api(`/api/catalog?upstream=${upstream ? 1 : 0}&force=${force ? 1 : 0}`), api("/api/move").catch(() => null)]);
+    CAT_UP = upstream;
     const hubInfo = CAT.hub ? `, firmware hub ${CAT.hub.from ? `via ${CAT.hub.from === "hub" ? "thefirmwarehub.com" : "remotefm1.com (fallback)"} ${esc(CAT.hub.updated || "")}${CAT.hub.stale ? " (stale copy)" : ""}` : '<span class="warn">unreachable</span>'}` : "";
     $("#cat-info").innerHTML = `release <a href="${esc(CAT.release.url)}" target="_blank" rel="noopener">${esc(CAT.release.tag)}</a> (${CAT.release.assets} assets), glue from branch <code>${esc(CAT.glueRef)}</code>${hubInfo}`;
     renderCatalog(upstream);
@@ -36,7 +42,11 @@ async function loadCatalog(upstream = false, force = false) {
 }
 function renderCatalog(up) {
   const tb = $("#cat-table tbody");
-  tb.innerHTML = CAT.firmwares.map((f) => {
+  const show = $("#cat-show").value, noRfm1 = (f) => !f.releaseFile;
+  const list = CAT.firmwares.filter((f) => show === "all" || (show === "rfm1" && noRfm1(f)) || (show === "move" && !onMove(f)) ||
+    (show === "missing" && (noRfm1(f) || !onMove(f))) || (show === "hosted" && f.hostedDespiteGate));
+  $("#cat-count").textContent = `${list.length} of ${CAT.firmwares.length} shown · ${CAT.firmwares.filter(noRfm1).length} not released as .rfm1 · ${CAT_MOVE ? CAT.firmwares.filter((f) => !onMove(f)).length + " not on the Move" : "Move catalog unread"}`;
+  tb.innerHTML = list.map((f) => {
     const u = f.upstream;
     const h = f.hub;
     const ghCell = u?.tag ? `<code>${esc(u.tag)}</code> <span class="mut">${esc((u.sha || "").slice(0, 7))} (GitHub ${esc(u.source)})</span>` : `<span class="warn">${esc(u?.error || "?")}</span>`;
@@ -54,7 +64,8 @@ function renderCatalog(up) {
     return `<tr>
       <td><b>${esc(f.id)}</b>${f.hostedDespiteGate ? ' <span class="pill warn" title="' + esc(f.hostedDespiteGate) + '">hosted only</span>' : ""}${f.virtual ? ' <span class="pill" title="runs in RemoteFM1 apps only, never on an FM-1">Fantasy CFW</span>' : ""}</td>
       <td>${esc(f.name)} ${esc(f.version || "")}<br><span class="mut">${esc(f.authors.join(", "))} · ${esc(f.license || "")}</span></td>
-      <td>${f.releaseFile ? `<code>${esc(f.releaseFile)}</code><br><span class="mut">${fmtSize(f.size)}</span>` : '<span class="warn">not released</span>'}</td>
+      <td>${f.releaseFile ? `<code>${esc(f.releaseFile)}</code><br><span class="mut">${fmtSize(f.size)}</span>` : `<span class="warn">not released</span>${f.glue?.gated && !f.hostedDespiteGate ? `<br><span class="mut" title="${esc(f.glue.gated)}">gated</span>` : !f.glue?.rfm1 ? '<br><span class="mut">no .rfm1 glue</span>' : ""}`}</td>
+      <td>${(() => { const m = moveOf(f.id); return !CAT_MOVE ? '<span class="mut">?</span>' : !m ? '<span class="warn">not listed</span>' : m.state === "live" ? `<span class="ok">${esc(m.live || "live")}</span>` : `<span class="warn" title="${esc(m.why || "")}">${esc(m.state)}</span>${m.why ? `<br><span class="mut">${esc(m.why)}</span>` : ""}`; })()}</td>
       <td>${f.repo ? `<a href="https://github.com/${esc(f.repo)}" target="_blank" rel="noopener">${esc(f.repo)}</a>` : ""}<br><span class="mut">${esc(f.glue?.family || "")}</span></td>
       <td>${esc(f.glue?.version || (f.glue?.versionFile ? "file" : ""))}</td>
       <td><code>${esc((f.glue?.pin || "").slice(0, 7))}</code>${pinOk}</td>
