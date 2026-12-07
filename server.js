@@ -150,6 +150,7 @@ route("GET", /^\/api\/hub\/browse$/, async (req, q) => {
       id: e.id, name: e.name, author: e.author, kind: e.kind, repo: slug, url: slug ? `https://github.com/${slug}` : null,
       version: e.version, beta: !!e.beta, date: e.date || null, added: e.added || null, what: e.what || "", stars: e.stars ?? null,
       lic: e.lic || null, editor: e.editor || null, site: e.site || null, linkOnly: !!e.linkOnly,
+      fwsc: typeof e.pkg === "string" && /\.fwsc$/i.test(e.pkg) ? (/^https:\/\//.test(e.pkg) ? e.pkg : /^[\w./-]+$/.test(e.pkg) ? HUB + e.pkg : null) : null,
       card: typeof e.card === "string" && /^[\w./-]+\.(png|jpe?g|webp)$/i.test(e.card) ? HUB + e.card : null,
       ours, job: slug ? jobs.get(lc(slug.replace("/", "_"))) || null : null,
     };

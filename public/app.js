@@ -259,7 +259,7 @@ function renderHub() {
       `<div class="b"><div class="t">${pick ? `<input type="checkbox"${on ? " checked" : ""} tabindex="-1">` : ""}<span>${esc(f.name)}</span> <span class="mut">${esc(f.version || "")}</span>${f.beta ? ' <span class="pill warn">beta</span>' : ""}</div>` +
       `<div class="m"><span>${esc(f.author || "")}</span>·<span>${esc(f.kind || "")}</span>${f.stars != null ? `·<span>★ ${f.stars}</span>` : ""}${f.lic ? `·<span>${esc(f.lic)}</span>` : ""}</div>` +
       `<div class="w" title="${esc(f.what)}">${esc(f.what)}</div>` +
-      `<div class="m">${f.url ? `<a href="${esc(f.url)}" target="_blank" rel="noopener">${esc(f.repo)}</a>` : '<span class="bad">no GitHub repo</span>'}${f.editor ? ` · <a href="${esc(f.editor)}" target="_blank" rel="noopener">editor</a>` : ""}${f.linkOnly ? ' · <span class="warn">link only on the Hub</span>' : ""}</div>` +
+      `<div class="m">${f.url ? `<a href="${esc(f.url)}" target="_blank" rel="noopener">${esc(f.repo)}</a>` : '<span class="bad">no GitHub repo</span>'}${f.editor ? ` · <a href="${esc(f.editor)}" target="_blank" rel="noopener">editor</a>` : ""}${f.fwsc ? ` · <a href="https://remotefm1.com/?fwsc=${encodeURIComponent(f.fwsc)}" target="_blank" rel="noopener" title="${esc(f.fwsc)}">try in RemoteFM1</a>` : ""}${f.linkOnly ? ' · <span class="warn">link only on the Hub</span>' : ""}</div>` +
       (st ? `<div class="m"><span class="${cls}">${esc(st)}</span></div>` : "") + `</div></div>`;
   }).join("") || '<p class="mut">nothing to show</p>';
   $("#hub-list").querySelectorAll(".hubcard:not(.off)").forEach((el) => el.onclick = (e) => {
