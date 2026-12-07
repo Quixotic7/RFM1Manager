@@ -10,3 +10,4 @@ config.json
 .DS_Store
 pins.json
 author-rfm1.json
+decisions.json

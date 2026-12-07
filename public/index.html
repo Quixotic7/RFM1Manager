@@ -11,6 +11,7 @@
   <h1>RFM1 Manager</h1>
   <nav id="tabs">
     <button data-tab="catalog" class="on">Catalog</button>
+    <button data-tab="decisions">Decisions <span id="dec-badge" class="badge hidden"></span></button>
     <button data-tab="jobs">Builds &amp; logs</button>
     <button data-tab="hub">Firmware Hub</button>
     <button data-tab="add">Add firmware</button>
@@ -33,6 +34,14 @@
     <table id="cat-table"><thead><tr>
       <th>id</th><th>Firmware</th><th>Release file</th><th>Repo</th><th>Glue version</th><th>Pinned</th><th>Upstream stable (GitHub / hub)</th><th></th><th>Actions</th>
     </tr></thead><tbody></tbody></table>
+  </section>
+
+  <section id="decisions" class="tab">
+    <div class="bar">
+      <label class="mut">show <select id="dec-show"><option value="open">waiting for you</option><option value="answered">answered, not yet acted on</option><option value="done">done</option><option value="all">all</option></select></label>
+      <button id="dec-load">Reload</button><span id="dec-info" class="mut"></span>
+    </div>
+    <div id="dec-list" class="decs"></div>
   </section>
 
   <section id="jobs" class="tab">

@@ -13,6 +13,7 @@ import { readMeta, setMeta, setImage, imagePath, importRemoteFM1, applyAuthorMet
 import { hubCatalog, hubEntryFor, hubCard } from "./lib/hub.js";
 import { readAuthorMeta, gitSource, summary as authorSummary } from "./lib/authormeta.js";
 import { readPins, setPin } from "./lib/target.js";
+import { readDecisions, askDecisions, updateDecision } from "./lib/decisions.js";
 import { readReadme, saveReadme, refreshReadme } from "./lib/readme.js";
 import { collectFiles, stage, readPreview, publish, initCurrent, ROLLING } from "./lib/publish.js";
 import { siteStatus, refreshSite, siteFile, ensureSiteCurrent } from "./lib/site.js";
@@ -157,6 +158,11 @@ route("GET", /^\/api\/hub\/browse$/, async (req, q) => {
 });
 route("GET", /^\/api\/detect$/, (req, q) => detect(q.get("url")));
 route("GET", /^\/api\/existing$/, (req, q) => existingCore(q.get("url")));
+
+// decisions for the owner (lib/decisions.js): asked with POST, answered (or marked applied) with PUT
+route("GET", /^\/api\/decisions$/, () => readDecisions());
+route("POST", /^\/api\/decisions$/, async (req) => askDecisions(await json(req)));
+route("PUT", /^\/api\/decisions\/([A-Za-z0-9_.-]+)$/, async (req, q, [, id]) => updateDecision(id, await json(req)));
 
 // catalog metadata
 route("GET", /^\/api\/meta$/, () => readMeta());

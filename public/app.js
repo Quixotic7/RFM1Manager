@@ -19,7 +19,7 @@ const fmtSize = (n) => n == null ? "" : n > 1e6 ? (n / 1048576).toFixed(2) + " M
 for (const b of document.querySelectorAll("#tabs button")) b.onclick = () => {
   document.querySelectorAll("#tabs button, .tab").forEach((x) => x.classList.remove("on"));
   b.classList.add("on"); $("#" + b.dataset.tab).classList.add("on");
-  ({ jobs: loadJobs, hub: () => !HUB && loadHub(), meta: loadMeta, readme: () => !$("#rd-text").value && loadReadme(), move: loadMove })[b.dataset.tab]?.();
+  ({ jobs: loadJobs, decisions: loadDecisions, hub: () => !HUB && loadHub(), meta: loadMeta, readme: () => !$("#rd-text").value && loadReadme(), move: loadMove })[b.dataset.tab]?.();
 };
 
 // ---------- catalog ----------
@@ -147,6 +147,54 @@ async function showFile(p) {
   $("#view").textContent = p.endsWith(".wav") ? "(audio file: open /api/logs/" + p + ")" : await api(`/api/logs/${p}`).then((x) => typeof x === "string" ? x : JSON.stringify(x, null, 1));
 }
 $("#copy-view").onclick = () => navigator.clipboard.writeText($("#view").textContent).then(() => status("copied"));
+
+// ---------- decisions: the owner's answers to questions asked through /api/decisions ----------
+let DEC = [];
+const decDraft = {};   // id -> { answer, note } typed but not saved (kept across re-renders)
+const linkify = (s) => esc(s).replace(/https?:\/\/[^\s<>"]+/g, (u) => `<a href="${u}" target="_blank" rel="noopener">${u}</a>`);
+const when = (t) => t ? new Date(t).toLocaleString([], { dateStyle: "medium", timeStyle: "short" }) : "";
+async function loadDecisions() {
+  try { DEC = await api("/api/decisions"); } catch (e) { $("#dec-info").textContent = "error: " + e.message; return; }
+  const open = DEC.filter((d) => d.state === "open").length;
+  $("#dec-badge").textContent = open; $("#dec-badge").classList.toggle("hidden", !open);
+  renderDecisions();
+}
+function renderDecisions() {
+  const show = $("#dec-show").value;
+  const list = DEC.filter((d) => show === "all" || (show === "done" ? ["applied", "withdrawn"].includes(d.state) : d.state === show))
+    .sort((a, b) => show === "done" ? String(b.applied || b.asked).localeCompare(String(a.applied || a.asked)) : String(a.asked).localeCompare(String(b.asked)));
+  const n = (s) => DEC.filter((d) => d.state === s).length;
+  $("#dec-info").textContent = `${n("open")} waiting · ${n("answered")} answered · ${n("applied") + n("withdrawn")} done`;
+  $("#dec-list").innerHTML = list.map((d) => {
+    const dr = decDraft[d.id] || { answer: d.answer, note: d.answerNote || "" };
+    const live = d.state === "open" || d.state === "answered";
+    const opt = d.options.find((o) => o.value === d.answer);
+    return `<div class="dec ${d.state}" data-id="${esc(d.id)}">` +
+      `<div class="meta">${d.group ? `${esc(d.group)} · ` : ""}asked ${esc(when(d.asked))} by ${esc(d.by)}${d.state !== "open" ? ` · ${esc(d.state)}` : ""}</div>` +
+      `<h3>${esc(d.title)}</h3>` +
+      (d.context ? `<div class="ctx">${linkify(d.context)}</div>` : "") +
+      (d.links.length ? `<div class="meta">${d.links.map((l) => `<a href="${esc(l.url)}" target="_blank" rel="noopener">${esc(l.label)}</a>`).join(" · ")}</div>` : "") +
+      (live ? (d.options.length ? `<div class="opts">${d.options.map((o) => `<button class="opt${dr.answer === o.value ? " on" : ""}" data-v="${esc(o.value)}"><b>${esc(o.label)}</b>${o.hint ? `<small>${esc(o.hint)}</small>` : ""}</button>`).join("")}</div>` : "") +
+        (d.note ? `<textarea placeholder="${d.options.length ? "note (optional)" : "your answer"}">${esc(dr.note)}</textarea>` : "") +
+        `<div class="bar"><button class="primary save">${d.state === "answered" ? "Change answer" : "Save decision"}</button>${d.state === "answered" ? `<span class="ok">saved ${esc(when(d.answered))}</span>` : ""}</div>`
+      : `<div class="ans">You chose: <b>${esc(opt ? opt.label : d.answer || "—")}</b>${d.answerNote ? ` · “${esc(d.answerNote)}”` : ""}${d.outcome ? `<br><span class="mut">${linkify(d.outcome)}</span>` : ""}</div>`) +
+      `</div>`;
+  }).join("") || `<p class="mut">${show === "open" ? "Nothing waiting for you." : "nothing here"}</p>`;
+  $("#dec-list").querySelectorAll(".dec").forEach((el) => {
+    const id = el.dataset.id, d = DEC.find((x) => x.id === id);
+    const dr = () => (decDraft[id] ||= { answer: d.answer, note: d.answerNote || "" });
+    el.querySelectorAll(".opt").forEach((b) => b.onclick = () => { dr().answer = b.dataset.v; el.querySelectorAll(".opt").forEach((x) => x.classList.toggle("on", x === b)); });
+    const ta = el.querySelector("textarea"); if (ta) ta.oninput = () => { dr().note = ta.value; };
+    const sv = el.querySelector(".save"); if (sv) sv.onclick = async () => {
+      try { await api(`/api/decisions/${encodeURIComponent(id)}`, { method: "PUT", body: dr() }); delete decDraft[id]; status("decision saved"); loadDecisions(); }
+      catch (e) { status(e.message); }
+    };
+  });
+}
+$("#dec-show").onchange = renderDecisions;
+$("#dec-load").onclick = loadDecisions;
+loadDecisions();
+setInterval(() => { if (!document.hidden && !Object.keys(decDraft).length) loadDecisions(); }, 60000);
 
 // ---------- the Firmware Hub: browse, pick, add ----------
 // Each Hub entry is marked against our cores (by the entry FM1VST's glue resolves to, else by repository) and the

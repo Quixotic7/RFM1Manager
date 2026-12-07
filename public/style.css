@@ -58,3 +58,17 @@ button.mini { padding: 0 6px; font-size: 12px; }
 .hubfoot { position: fixed; left: 0; right: 0; bottom: 0; background: var(--card); border-top: 1px solid var(--line); padding: 10px 16px; display: flex; gap: 10px; align-items: center; flex-wrap: wrap; z-index: 3; }
 .hubfoot.hidden { display: none; }
 button.primary { background: var(--acc); border-color: var(--acc); color: #fff; }
+.badge { display: inline-block; min-width: 18px; padding: 0 5px; margin-left: 3px; border-radius: 9px; background: var(--bad); color: #fff; font-size: 11px; line-height: 18px; text-align: center; }
+.badge.hidden { display: none; }
+.decs { display: flex; flex-direction: column; gap: 12px; max-width: 900px; }
+.dec { background: var(--card); border: 1px solid var(--line); border-left: 4px solid var(--warn); border-radius: 8px; padding: 12px 14px; display: flex; flex-direction: column; gap: 8px; }
+.dec.answered { border-left-color: var(--acc); } .dec.applied { border-left-color: var(--ok); opacity: .8; } .dec.withdrawn { border-left-color: var(--line); opacity: .6; }
+.dec h3 { margin: 0; font-size: 15px; }
+.dec .meta { font-size: 12px; color: var(--mut); }
+.dec .ctx { white-space: pre-wrap; font-size: 13px; }
+.dec .opts { display: flex; flex-direction: column; gap: 6px; }
+.dec .opt { text-align: left; display: flex; flex-direction: column; gap: 2px; padding: 8px 10px; }
+.dec .opt small { color: var(--mut); }
+.dec .opt.on { border-color: var(--acc); box-shadow: 0 0 0 2px var(--acc) inset; }
+.dec textarea { width: 100%; min-height: 54px; }
+.dec .ans { font-size: 13px; }
