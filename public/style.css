@@ -44,3 +44,17 @@ textarea { font: 12px/1.4 ui-monospace, Menlo, monospace; }
 .hint { color: var(--mut); }
 button.mini { padding: 0 6px; font-size: 12px; }
 .warns { margin: 4px 0; padding-left: 18px; font-size: 12px; }
+.hubgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 10px; padding-bottom: 70px; }
+.hubcard { background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 8px; display: flex; gap: 10px; cursor: pointer; position: relative; }
+.hubcard.sel { border-color: var(--acc); box-shadow: 0 0 0 2px var(--acc) inset; }
+.hubcard.off { cursor: default; opacity: .62; }
+.hubcard img, .hubcard .noimg { width: 72px; height: 72px; flex: 0 0 72px; object-fit: cover; border-radius: 6px; background: var(--bg); }
+.hubcard .b { min-width: 0; flex: 1; display: flex; flex-direction: column; gap: 2px; }
+.hubcard .t { font-weight: 600; display: flex; gap: 6px; align-items: baseline; }
+.hubcard .t input { margin: 0; }
+.hubcard .w { font-size: 12px; color: var(--mut); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.hubcard .m { font-size: 12px; color: var(--mut); display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+.hubcard a { color: var(--acc); }
+.hubfoot { position: fixed; left: 0; right: 0; bottom: 0; background: var(--card); border-top: 1px solid var(--line); padding: 10px 16px; display: flex; gap: 10px; align-items: center; flex-wrap: wrap; z-index: 3; }
+.hubfoot.hidden { display: none; }
+button.primary { background: var(--acc); border-color: var(--acc); color: #fff; }

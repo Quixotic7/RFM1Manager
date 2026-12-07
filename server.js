@@ -107,6 +107,54 @@ route("POST", /^\/api\/add$/, async (req) => {
   const j = startJob("add", `add-${mode}-${ghSlug(a.url).replace("/", "_")}`, (job) => addFirmware(job, { ...a, mode }), { exclusive: mode === "scaffold", queue: true });
   return view(j);
 });
+// the Firmware Hub's catalog, each entry marked against ours: { from, updated, stale, firmwares: [{ ..., ours, job }] }.
+// ours: the FM1VST cores built from that repository ({ id, rfm1, gated, match: "entry" | "repo" }: "entry" when
+// hubEntryFor picks this entry for the core, "repo" when the core is another firmware of the same repository);
+// job: the newest add job of that repository in this run of the manager ({ id, status }).
+route("GET", /^\/api\/hub\/browse$/, async (req, q) => {
+  const hub = await hubCatalog(q.get("force") === "1");
+  const glue = (await scanGlue()).cores;
+  // the glue's cores, and the catalog's released files without glue here (authors' .rfm1 files, other branches):
+  // their repository is the README's link
+  const cores = Object.values(glue).map((c) => ({ id: c.id, slug: ghSlug(c.url), rfm1: !!c.rfm1, gated: c.gated || null }));
+  for (const f of (await catalog()).firmwares) if (!glue[f.id] && f.repo) cores.push({ id: f.id, slug: ghSlug(`https://github.com/${f.repo}`) || f.repo, rfm1: true, gated: null });
+  const lc = (s) => String(s || "").toLowerCase();
+  const byEntry = new Map(), byRepo = new Map();
+  for (const c of cores) {
+    const slug = c.slug;
+    if (!slug) continue;
+    const o = { id: c.id, rfm1: c.rfm1, gated: c.gated };
+    const e = hubEntryFor(hub, c.id, slug);
+    if (e) byEntry.set(e, [...(byEntry.get(e) || []), o]);
+    byRepo.set(lc(slug), [...(byRepo.get(lc(slug)) || []), o]);
+  }
+  const jobs = new Map();
+  // earlier runs of the manager: the add bundles in logs/ (oldest first; result.json says ok or not)
+  for (const n of readdirSync(cfg.logs).sort()) {
+    const m = /^\d{8}-\d{6}-add-scaffold-(.+)$/.exec(n);
+    if (!m) continue;
+    let ok = false; try { ok = !!JSON.parse(readFileSync(join(cfg.logs, n, "result.json"), "utf8")).ok; } catch (_) {}
+    jobs.set(lc(m[1]), { id: null, bundle: n, status: ok ? "ok" : "failed" });
+  }
+  for (const j of listJobs()) {
+    const m = /^add-scaffold-(.+)$/.exec(j.label || "");
+    if (m) jobs.set(lc(m[1]), { id: j.id, status: j.status });   // the newest wins (listJobs is oldest first)
+  }
+  const HUB = "https://thefirmwarehub.com/";
+  const firmwares = (hub.firmwares || []).map((e) => {
+    const slug = ghSlug(`https://github.com/${e.repo || ""}`);
+    const mine = byEntry.get(e);
+    const ours = mine ? mine.map((o) => ({ ...o, match: "entry" })) : (byRepo.get(lc(slug)) || []).map((o) => ({ ...o, match: "repo" }));
+    return {
+      id: e.id, name: e.name, author: e.author, kind: e.kind, repo: slug, url: slug ? `https://github.com/${slug}` : null,
+      version: e.version, beta: !!e.beta, date: e.date || null, added: e.added || null, what: e.what || "", stars: e.stars ?? null,
+      lic: e.lic || null, editor: e.editor || null, site: e.site || null, linkOnly: !!e.linkOnly,
+      card: typeof e.card === "string" && /^[\w./-]+\.(png|jpe?g|webp)$/i.test(e.card) ? HUB + e.card : null,
+      ours, job: slug ? jobs.get(lc(slug.replace("/", "_"))) || null : null,
+    };
+  });
+  return { from: hub.from, updated: hub.updated, stale: !!hub.stale, errors: hub.errors || [], firmwares };
+});
 route("GET", /^\/api\/detect$/, (req, q) => detect(q.get("url")));
 route("GET", /^\/api\/existing$/, (req, q) => existingCore(q.get("url")));
 

@@ -12,6 +12,7 @@
   <nav id="tabs">
     <button data-tab="catalog" class="on">Catalog</button>
     <button data-tab="jobs">Builds &amp; logs</button>
+    <button data-tab="hub">Firmware Hub</button>
     <button data-tab="add">Add firmware</button>
     <button data-tab="meta">Metadata</button>
     <button data-tab="readme">README</button>
@@ -44,6 +45,35 @@
         <div class="bar"><b id="view-title">—</b> <span id="view-files"></span> <button id="copy-view">Copy</button></div>
         <pre id="view"></pre>
       </div>
+    </div>
+  </section>
+
+  <section id="hub" class="tab">
+    <div class="bar">
+      <input id="hub-q" type="search" placeholder="search name, author, repo, description" size="36">
+      <label class="mut">show <select id="hub-show">
+        <option value="new">not in our catalog</option>
+        <option value="all">all</option>
+        <option value="ours">in our catalog</option>
+        <option value="failed">add failed</option>
+      </select></label>
+      <label class="mut">sort <select id="hub-sort">
+        <option value="added">newest on the Hub</option>
+        <option value="date">newest release</option>
+        <option value="stars">stars</option>
+        <option value="name">name</option>
+      </select></label>
+      <label class="mut"><input type="checkbox" id="hub-nobeta"> hide betas</label>
+      <button id="hub-reload" title="read thefirmwarehub.com/catalog.json again">Reload Hub</button>
+      <span id="hub-info" class="mut"></span>
+    </div>
+    <div id="hub-list" class="hubgrid"></div>
+    <div id="hub-foot" class="hubfoot hidden">
+      <b id="hub-n"></b>
+      <button id="hub-all">select all shown</button><button id="hub-none">clear</button>
+      <label class="mut">into <select id="hub-target"><option value="scratch">scratch worktree</option><option value="manager">manager worktree</option></select></label>
+      <button id="hub-add" class="primary">Scaffold + build selected</button>
+      <span id="hub-out" class="mut"></span>
     </div>
   </section>
 

@@ -19,7 +19,7 @@ const fmtSize = (n) => n == null ? "" : n > 1e6 ? (n / 1048576).toFixed(2) + " M
 for (const b of document.querySelectorAll("#tabs button")) b.onclick = () => {
   document.querySelectorAll("#tabs button, .tab").forEach((x) => x.classList.remove("on"));
   b.classList.add("on"); $("#" + b.dataset.tab).classList.add("on");
-  ({ jobs: loadJobs, meta: loadMeta, readme: () => !$("#rd-text").value && loadReadme(), move: loadMove })[b.dataset.tab]?.();
+  ({ jobs: loadJobs, hub: () => !HUB && loadHub(), meta: loadMeta, readme: () => !$("#rd-text").value && loadReadme(), move: loadMove })[b.dataset.tab]?.();
 };
 
 // ---------- catalog ----------
@@ -147,6 +147,96 @@ async function showFile(p) {
   $("#view").textContent = p.endsWith(".wav") ? "(audio file: open /api/logs/" + p + ")" : await api(`/api/logs/${p}`).then((x) => typeof x === "string" ? x : JSON.stringify(x, null, 1));
 }
 $("#copy-view").onclick = () => navigator.clipboard.writeText($("#view").textContent).then(() => status("copied"));
+
+// ---------- the Firmware Hub: browse, pick, add ----------
+// Each Hub entry is marked against our cores (by the entry FM1VST's glue resolves to, else by repository) and the
+// manager's add jobs; the picked ones go to /api/add one by one (queued, run in turn), as the Add tab's list does.
+let HUB = null;
+const hubSel = new Set();
+const hubPref = (k, d) => { try { return localStorage.getItem(`rfm1m.hub.${k}`) ?? d; } catch { return d; } };
+const hubSave = (k, v) => { try { localStorage.setItem(`rfm1m.hub.${k}`, v); } catch {} };
+$("#hub-show").value = hubPref("show", "new");
+$("#hub-sort").value = hubPref("sort", "added");
+$("#hub-nobeta").checked = hubPref("nobeta", "0") === "1";
+$("#hub-target").value = hubPref("target", "scratch");
+const hubBusy = (f) => f.job && (f.job.status === "queued" || f.job.status === "running");
+const hubOurs = (f) => f.ours.length > 0;
+const hubPickable = (f) => !!f.url && !hubOurs(f) && !hubBusy(f);
+function hubState(f) {
+  if (f.ours.some((o) => o.match === "entry" && o.rfm1)) return ["ok", `in catalog: ${f.ours.map((o) => o.id).join(", ")}`];
+  if (f.ours.some((o) => o.match === "entry")) return ["warn", `core ${f.ours.map((o) => o.id).join(", ")}, not an .rfm1${f.ours.some((o) => o.gated) ? " (gated)" : ""}`];
+  if (hubOurs(f)) return ["mut", `same repo as ${f.ours.map((o) => o.id).join(", ")}`];
+  const jn = f.job?.id ? `#${f.job.id}` : "earlier run";
+  if (hubBusy(f)) return ["warn", `add ${f.job.status} (${jn})`];
+  if (f.job?.status === "failed") return ["bad", `add failed (${jn})`];
+  if (f.job?.status === "ok") return ["ok", `added (${jn}), not released yet`];
+  return ["", ""];
+}
+async function loadHub(force = false) {
+  $("#hub-info").textContent = "reading the Hub…";
+  try {
+    HUB = await api(`/api/hub/browse${force ? "?force=1" : ""}`);
+    for (const id of [...hubSel]) if (!HUB.firmwares.some((f) => f.repo === id && hubPickable(f))) hubSel.delete(id);
+    renderHub();
+  } catch (e) { $("#hub-info").textContent = "error: " + e.message; }
+}
+function renderHub() {
+  if (!HUB) return;
+  const q = $("#hub-q").value.trim().toLowerCase(), show = $("#hub-show").value, sort = $("#hub-sort").value, nobeta = $("#hub-nobeta").checked;
+  let list = HUB.firmwares.filter((f) =>
+    (show === "all" || (show === "new" && !hubOurs(f)) || (show === "ours" && hubOurs(f)) || (show === "failed" && f.job?.status === "failed" && !hubOurs(f))) &&
+    (!nobeta || !f.beta) &&
+    (!q || [f.name, f.author, f.repo, f.what, f.id].some((s) => String(s || "").toLowerCase().includes(q))));
+  const by = { added: (a, b) => String(b.added || "").localeCompare(String(a.added || "")), date: (a, b) => String(b.date || "").localeCompare(String(a.date || "")),
+    stars: (a, b) => (b.stars || 0) - (a.stars || 0), name: (a, b) => String(a.name).localeCompare(String(b.name)) }[sort];
+  list.sort(by);
+  HUB.shown = list;
+  const notOurs = HUB.firmwares.filter((f) => !hubOurs(f)).length;
+  $("#hub-info").textContent = `${list.length} shown · ${HUB.firmwares.length} on the Hub, ${notOurs} not in our catalog · read ${HUB.updated || "?"}${HUB.stale ? " (stale copy)" : ""}${HUB.from === "remotefm1" ? " via remotefm1.com" : ""}`;
+  $("#hub-list").innerHTML = list.map((f) => {
+    const [cls, st] = hubState(f), pick = hubPickable(f), on = hubSel.has(f.repo);
+    return `<div class="hubcard${on ? " sel" : ""}${pick ? "" : " off"}" data-r="${esc(f.repo || "")}">` +
+      (f.card ? `<img loading="lazy" src="${esc(f.card)}" alt="">` : `<div class="noimg"></div>`) +
+      `<div class="b"><div class="t">${pick ? `<input type="checkbox"${on ? " checked" : ""} tabindex="-1">` : ""}<span>${esc(f.name)}</span> <span class="mut">${esc(f.version || "")}</span>${f.beta ? ' <span class="pill warn">beta</span>' : ""}</div>` +
+      `<div class="m"><span>${esc(f.author || "")}</span>·<span>${esc(f.kind || "")}</span>${f.stars != null ? `·<span>★ ${f.stars}</span>` : ""}${f.lic ? `·<span>${esc(f.lic)}</span>` : ""}</div>` +
+      `<div class="w" title="${esc(f.what)}">${esc(f.what)}</div>` +
+      `<div class="m">${f.url ? `<a href="${esc(f.url)}" target="_blank" rel="noopener">${esc(f.repo)}</a>` : '<span class="bad">no GitHub repo</span>'}${f.editor ? ` · <a href="${esc(f.editor)}" target="_blank" rel="noopener">editor</a>` : ""}${f.linkOnly ? ' · <span class="warn">link only on the Hub</span>' : ""}</div>` +
+      (st ? `<div class="m"><span class="${cls}">${esc(st)}</span></div>` : "") + `</div></div>`;
+  }).join("") || '<p class="mut">nothing to show</p>';
+  $("#hub-list").querySelectorAll(".hubcard:not(.off)").forEach((el) => el.onclick = (e) => {
+    if (e.target.closest("a")) return;
+    const r = el.dataset.r;
+    hubSel.has(r) ? hubSel.delete(r) : hubSel.add(r);
+    el.classList.toggle("sel", hubSel.has(r)); el.querySelector("input").checked = hubSel.has(r);
+    hubFoot();
+  });
+  hubFoot();
+}
+function hubFoot() {
+  $("#hub-foot").classList.toggle("hidden", !hubSel.size && !$("#hub-out").textContent);
+  $("#hub-n").textContent = `${hubSel.size} selected`;
+  $("#hub-add").disabled = !hubSel.size;
+}
+$("#hub-q").addEventListener("input", renderHub);
+$("#hub-show").onchange = () => { hubSave("show", $("#hub-show").value); renderHub(); };
+$("#hub-sort").onchange = () => { hubSave("sort", $("#hub-sort").value); renderHub(); };
+$("#hub-nobeta").onchange = () => { hubSave("nobeta", $("#hub-nobeta").checked ? "1" : "0"); renderHub(); };
+$("#hub-target").onchange = () => hubSave("target", $("#hub-target").value);
+$("#hub-reload").onclick = () => loadHub(true);
+$("#hub-all").onclick = () => { for (const f of HUB?.shown || []) if (hubPickable(f)) hubSel.add(f.repo); renderHub(); };
+$("#hub-none").onclick = () => { hubSel.clear(); $("#hub-out").textContent = ""; renderHub(); };
+$("#hub-add").onclick = async () => {
+  const repos = [...hubSel];
+  if (!repos.length || !confirm(`Queue ${repos.length} add${repos.length > 1 ? "s" : ""} (scaffold + build, ${$("#hub-target").value} worktree)?\n\n${repos.join("\n")}`)) return;
+  $("#hub-add").disabled = true;
+  let ok = 0; const bad = [];
+  for (const r of repos) {
+    try { await api("/api/add", { method: "POST", body: { url: `https://github.com/${r}`, mode: "scaffold", target: $("#hub-target").value } }); ok++; hubSel.delete(r); }
+    catch (e) { bad.push(`${r}: ${e.message}`); }
+  }
+  $("#hub-out").textContent = `${ok} queued (they run one at a time: Builds & logs)` + (bad.length ? ` · refused: ${bad.join("; ")}` : "");
+  loadHub();
+};
 
 // ---------- add firmware ----------
 async function add(mode) {
