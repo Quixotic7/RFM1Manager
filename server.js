@@ -313,7 +313,7 @@ route("POST", /^\/api\/move\/build$/, async () => {
 });
 route("POST", /^\/api\/move\/publish$/, async (req) => {
   const a = await json(req);
-  const dryRun = a.dryRun !== false, prune = a.prune === true;
+  const dryRun = a.dryRun !== false, prune = a.prune !== false;   // the owner, 2026-12-10: prune old versions on every upload
   if (!dryRun && a.confirm !== "move-catalog") throw Object.assign(new Error('type "move-catalog" to confirm the upload'), { status: 400 });
   if (moveBusy()) throw Object.assign(new Error(`a Move catalog job is running (job ${moveBusy()})`), { status: 409 });
   const j = startJob("move-publish", `move-catalog-${dryRun ? "dryrun" : "publish"}${prune ? "-prune" : ""}`,

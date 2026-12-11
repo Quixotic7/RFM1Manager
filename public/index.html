@@ -152,7 +152,7 @@
       The upload is a delta: only the files the release lacks, then the signed index. The signing key stays in
       <code>~/.config/remotefm14move/</code>.</p>
     <div class="bar"><button id="mv-load">Reload</button><button id="mv-build">1. Build what is missing</button><button id="mv-dry">2. Dry run upload</button>
-      <label class="mut"><input type="checkbox" id="mv-prune"> prune old versions</label> <span id="mv-info" class="mut"></span></div>
+      <label class="mut"><input type="checkbox" id="mv-prune" checked> prune old versions</label> <span id="mv-info" class="mut"></span></div>
     <div id="mv-confirm" class="danger hidden">
       <p>Real upload: a public change to the Move catalog release. Type <code>move-catalog</code> to confirm.</p>
       <input id="mv-confirm-tag" size="16"> <button id="mv-go" disabled>3. Upload the delta</button>
