@@ -260,6 +260,7 @@ $("#hub-nobeta").checked = hubPref("nobeta", "0") === "1";
 $("#hub-target").value = hubPref("target", "scratch");
 const hubBusy = (f) => f.job && (f.job.status === "queued" || f.job.status === "running");
 const hubOurs = (f) => f.ours.length > 0;
+const hubNote = (f) => (f.repo && WHY[f.repo.toLowerCase()]) || null;
 const hubPickable = (f) => !!f.url && !hubOurs(f) && !hubBusy(f);
 function hubState(f) {
   if (f.ours.some((o) => o.match === "entry" && o.rfm1)) return ["ok", `in catalog: ${f.ours.map((o) => o.id).join(", ")}`];
@@ -267,6 +268,7 @@ function hubState(f) {
   if (hubOurs(f)) return ["mut", `same repo as ${f.ours.map((o) => o.id).join(", ")}`];
   const jn = f.job?.id ? `#${f.job.id}` : "earlier run";
   if (hubBusy(f)) return ["warn", `add ${f.job.status} (${jn})`];
+  if (hubNote(f)) return ["mut", "not ported (see note)"];
   if (f.job?.status === "failed") return ["bad", `add failed (${jn})`];
   if (f.job?.status === "ok") return ["ok", `added (${jn}), not released yet`];
   return ["", ""];
@@ -322,7 +324,7 @@ function renderHub() {
   if (!HUB) return;
   const q = $("#hub-q").value.trim().toLowerCase(), show = $("#hub-show").value, sort = $("#hub-sort").value, nobeta = $("#hub-nobeta").checked;
   let list = HUB.firmwares.filter((f) =>
-    (show === "all" || (show === "new" && !hubOurs(f)) || (show === "ours" && hubOurs(f)) || (show === "failed" && f.job?.status === "failed" && !hubOurs(f)) || (show === "outdated" && !!f.outdated && (!nobeta || f.outdated === "stable"))) &&
+    (show === "all" || (show === "new" && !hubOurs(f)) || (show === "ours" && hubOurs(f)) || (show === "failed" && f.job?.status === "failed" && !hubOurs(f) && !hubNote(f)) || (show === "outdated" && !!f.outdated && (!nobeta || f.outdated === "stable"))) &&
     (!nobeta || !f.beta) &&
     (!q || [f.name, f.author, f.repo, f.what, f.id].some((s) => String(s || "").toLowerCase().includes(q))));
   const ourDate = (f) => f.ours.map((o) => o.updated || "").sort().pop() || "";
